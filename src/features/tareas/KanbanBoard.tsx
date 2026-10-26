@@ -11,6 +11,7 @@ import { ApiError } from '@/lib/http'
 import { ESTADOS_TAREA, parteTarea, type EstadoTarea, type Tarea, type TareaRelacionada } from '@/types/api'
 import { EtiquetasList } from '@/features/proyectos/Etiquetas'
 import { formatDesfase, formatDiasHabiles } from '@/features/bloqueos/tiempo'
+import { ContadorHitos } from '@/features/hitos/Hitos'
 import { puntoEstado, textoPeriodo } from './fechas'
 
 /** Dependencias sin terminar (la tarea no puede salir de Pendiente mientras haya alguna). */
@@ -181,6 +182,7 @@ function TareaCard({ t, estado, movible, mostrarProyecto, mostrarParte, onMover,
             <MessageSquare className="size-3.5" aria-hidden />{t.num_comentarios}
           </button>
         )}
+        <ContadorHitos total={t.num_hitos} aprobados={t.hitos_aprobados} className="shrink-0" />
         {(t.fecha_inicio || t.fecha_fin) && (
           <span className={cn('inline-flex items-center gap-1', vencida && 'font-medium text-danger')}>
             <CalendarDays className="size-3.5" aria-hidden />

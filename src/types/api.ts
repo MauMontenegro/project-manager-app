@@ -272,6 +272,11 @@ export interface PlantillaEtapaIn {
 export interface ProyectoBase {
   id_proyecto: number
   nombre_proyecto: string
+  /** Product Owner: valida los resultados (funge como cliente). Una persona del sistema o una externa (nombre, correo, área). */
+  product_owner_id: number | null
+  product_owner_nombre: string | null
+  product_owner_correo: string | null
+  product_owner_id_area: number | null
   problema_oportunidad: string
   objetivo: string
   alcance: string
@@ -317,6 +322,11 @@ export interface ProyectoDetalle extends Proyecto {
 }
 export interface ProyectoCreate {
   nombre_proyecto: string
+  /** Persona del sistema, o externa (nombre obligatorio); no ambas. Al editar, si se envía uno se reemplazan los cuatro. */
+  product_owner_id?: number | null
+  product_owner_nombre?: string | null
+  product_owner_correo?: string | null
+  product_owner_id_area?: number | null
   problema_oportunidad: string
   objetivo: string
   alcance: string
@@ -510,6 +520,9 @@ export interface Tarea {
   fecha_creacion: string
   fecha_finalizacion: string | null
   num_comentarios: number
+  /** Hitos y entregables de la tarea, y cuántos ya aprobó el Product Owner. */
+  num_hitos: number
+  hitos_aprobados: number
   /** Tareas que deben estar `Finalizado` antes de que esta salga de `Pendiente`. */
   dependencias: TareaRelacionada[]
   /** Tareas que esperan a esta. */
@@ -584,6 +597,91 @@ export type TareaUpdate = Partial<TareaCreate> & {
   horas_reales?: number | string | null
   motivo_cambio?: string | null
   id_bloqueo_causa?: number | null
+}
+
+/** Pendiente → Entregado → Aprobado o Rechazado (se vuelve a entregar). El atraso se calcula (`atrasado`). */
+export const ESTADOS_HITO = ['Pendiente', 'Entregado', 'Aprobado', 'Rechazado'] as const
+export type EstadoHito = (typeof ESTADOS_HITO)[number]
+/** Hito: punto de control con fecha. Entregable: producto concreto que valida el Product Owner. */
+export const TIPOS_HITO = ['Entregable', 'Hito'] as const
+export type TipoHito = (typeof TIPOS_HITO)[number]
+
+/** Del proyecto (sin etapa ni tarea), de una etapa o de una tarea (su etapa es la de la tarea). */
+export interface Hito {
+  id_hito: number
+  id_proyecto: number
+  /** Del proyecto del hito: en un conjunto, la parte a la que pertenece (null = general). */
+  departamento: DepartamentoProyecto | null
+  tipo: TipoHito
+  nombre_entregable: string
+  descripcion: string | null
+  id_etapa: number | null
+  nombre_etapa: string | null
+  orden_etapa: number | null
+  id_tarea: number | null
+  titulo_tarea: string | null
+  /** Persona de la tarea: puede entregarlo. */
+  id_responsable: number | null
+  fecha_comprometida: string | null
+  fecha_entrega_real: string | null
+  url_evidencia: string | null
+  estado_hito: EstadoHito
+  atrasado: boolean
+  comentario_revision: string | null
+  fecha_revision: string | null
+  revisado_por_nombre: string | null
+  fecha_creacion: string
+}
+export interface HitoCreate {
+  tipo: TipoHito
+  nombre_entregable: string
+  descripcion?: string | null
+  id_etapa?: number | null
+  id_tarea?: number | null
+  /** Sin fecha, uno de tarea toma su fecha límite y uno de etapa, su fin estimado. Un `Hito` siempre lleva fecha. */
+  fecha_comprometida?: string | null
+}
+export type HitoUpdate = Partial<Pick<HitoCreate, 'tipo' | 'nombre_entregable' | 'descripcion' | 'fecha_comprometida'>>
+export interface HitoEstadoIn {
+  estado: EstadoHito
+  /** Obligatorio al rechazar. */
+  comentario?: string | null
+  url_evidencia?: string | null
+  fecha_entrega_real?: string | null
+}
+
+/** Costo calculado al momento: horas de las tareas por colaborador × su costo por hora. Planeado: todas las tareas;
+ * ejercido: las finalizadas (horas reales o estimadas). Los montos solo para Gerente o Administrador (`ve_montos`). */
+export interface CostoProyecto {
+  ve_montos: boolean
+  horas_planeadas: Decimal
+  horas_ejercidas: Decimal
+  monto_planeado: Decimal | null
+  monto_ejercido: Decimal | null
+  /** Con horas pero sin costo por hora: su monto no se suma. */
+  personas_sin_tarifa: number
+  por_colaborador: Array<{
+    id_usuario: number
+    nombre: string
+    tipo_recurso: TipoRecurso
+    /** Tiene una asignación en el proyecto (puede no tener tareas aún). */
+    asignado: boolean
+    num_tareas: number
+    horas_planeadas: Decimal
+    horas_ejercidas: Decimal
+    costo_hora: Decimal | null
+    monto_planeado: Decimal | null
+    monto_ejercido: Decimal | null
+  }>
+  por_etapa: Array<{
+    id_proyecto: number
+    /** Null: tareas generales de un conjunto. */
+    id_etapa: number | null
+    nombre: string
+    horas_planeadas: Decimal
+    horas_ejercidas: Decimal
+    monto_planeado: Decimal | null
+  }>
 }
 
 export interface Asignacion {
@@ -752,4 +850,123 @@ export interface Notificacion {
 export interface Notificaciones {
   no_leidas: number
   items: Notificacion[]
+}
+
+// ---------- Reportes ----------
+export type UnidadMedida = 'n' | 'h' | '%' | 'd'
+export interface DimensionReporte { id: string; etiqueta: string; valores: string[] | null; temporal: 'mes' | 'semana' | null; admite_serie: boolean }
+export interface MedidaReporte { id: string; etiqueta: string; unidad: UnidadMedida; descripcion: string; /** Conteo o suma: se puede apilar o repartir en una dona. */ aditiva: boolean }
+export interface FuenteReporte { id: string; etiqueta: string; descripcion: string; periodo: string; dimensiones: DimensionReporte[]; medidas: MedidaReporte[] }
+export interface CatalogoReporte {
+  /** `global`: ve toda la DTI y puede acotar a un departamento; si no, `departamento` es fijo. */
+  alcance: { global: boolean; departamento: string | null; departamentos: string[] }
+  fuentes: FuenteReporte[]
+}
+
+export interface ConsultaWidget {
+  fuente: string
+  medidas: string[]
+  agrupar_por: string | null
+  serie: string | null
+  filtros: Record<string, string[]>
+  limite: number
+}
+export interface ConsultaReporte extends ConsultaWidget {
+  departamento?: string | null
+  id_equipo_trabajo?: number | null
+  desde?: string | null
+  hasta?: string | null
+}
+export interface FilaReporte { grupo: string; serie: string | null; valores: Array<number | null> }
+export interface ResultadoReporte {
+  medidas: MedidaReporte[]
+  totales: Array<number | null>
+  grupos: string[]
+  series: string[]
+  filas: FilaReporte[]
+  recortado: boolean
+  filas_origen: number
+}
+
+export const TIPOS_WIDGET = ['kpi', 'barras', 'columnas', 'apiladas', 'linea', 'dona', 'tabla'] as const
+export type TipoWidget = (typeof TIPOS_WIDGET)[number]
+/** Columnas de 12 (2–12). */
+export type AnchoWidget = number
+export interface WidgetReporte {
+  id: string
+  titulo: string
+  descripcion?: string | null
+  tipo: TipoWidget
+  ancho: AnchoWidget
+  /** Alto en píxeles (120–1200); nulo = según su contenido. */
+  alto?: number | null
+  consulta: ConsultaWidget
+}
+export type PeriodoDashboard = 'todo' | 'mes' | 'trimestre' | 'anio' | '30d' | '90d' | 'personalizado'
+export interface FiltrosDashboard {
+  departamento?: string | null
+  id_equipo_trabajo?: number | null
+  periodo: PeriodoDashboard
+  desde?: string | null
+  hasta?: string | null
+}
+export interface DashboardReporte {
+  id_dashboard: number
+  nombre: string
+  descripcion: string | null
+  es_plantilla: boolean
+  predeterminado: boolean
+  id_plantilla: number | null
+  widgets: WidgetReporte[]
+  filtros: FiltrosDashboard
+  fecha_actualizacion: string
+}
+export interface DashboardsReporte { dashboards: DashboardReporte[]; plantillas: DashboardReporte[] }
+export interface DashboardIn {
+  nombre: string
+  descripcion?: string | null
+  id_origen?: number | null
+  widgets?: WidgetReporte[]
+  filtros?: FiltrosDashboard
+  plantilla?: boolean
+}
+export type DashboardUpdate = Partial<Pick<DashboardReporte, 'nombre' | 'descripcion' | 'widgets' | 'filtros' | 'predeterminado'>>
+
+// ---------- Envíos a Google Chat ----------
+export interface CanalChat { id_canal: number; nombre: string; /** Id del espacio; la URL del webhook nunca se devuelve. */ espacio: string; fecha_creacion: string }
+export type FrecuenciaEnvio = 'Diaria' | 'Semanal' | 'Mensual'
+export interface EnvioIn {
+  nombre: string
+  id_dashboard: number
+  id_canal: number
+  frecuencia: FrecuenciaEnvio
+  /** HH:MM, hora local de la empresa. */
+  hora: string
+  /** 0 = lunes … 6 = domingo. */
+  dias_semana: number[]
+  dia_mes: number | null
+  activo: boolean
+}
+export interface EnvioReporte extends EnvioIn {
+  id_envio: number
+  id_usuario: number
+  usuario_nombre: string
+  dashboard_nombre: string
+  canal_nombre: string
+  programa: string
+  proximo_envio: string | null
+  ultimo_envio: string | null
+  ultimo_error: string | null
+}
+export interface ResultadoEnvio { enviado: boolean; widgets: number; error: string | null; fecha: string; /** Enlace del informe PDF publicado. */ enlace: string | null }
+
+// ---------- Google Calendar ----------
+export interface EstadoCalendario { disponible: boolean; conectado: boolean; correo_google: string | null; fecha_conexion: string | null }
+export interface ReunionesMes {
+  mes: string
+  horas: number
+  reuniones: number
+  semanas: Array<{ inicio: string; horas: number }>
+  correo_google: string
+  calculado: string
 }

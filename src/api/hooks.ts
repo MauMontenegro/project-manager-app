@@ -10,6 +10,9 @@ import type {
   SkillAsignada, Usuario, UsuarioCreate, UsuarioUpdate,
   TareaRecurrente, TareaRecurrenteCreate, TareaRecurrenteUpdate, TareasRecurrentesFiltro, Reprogramacion, ResumenBloqueos,
   EquipoTrabajo, EquipoTrabajoIn,
+  CanalChat, EnvioIn, EnvioReporte, ResultadoEnvio, EstadoCalendario, ReunionesMes,
+  CostoProyecto, Hito, HitoCreate, HitoEstadoIn, HitoUpdate,
+  CatalogoReporte, ConsultaReporte, ResultadoReporte, DashboardsReporte, DashboardReporte, DashboardIn, DashboardUpdate,
 } from '@/types/api'
 
 export const keys = {
@@ -28,6 +31,9 @@ export const keys = {
   proyecto: (id: number) => ['proyectos', 'detail', id] as const,
   etapas: (id: number) => ['etapas', id] as const,
   asignaciones: (id: number) => ['asignaciones', id] as const,
+  /** Bajo 'proyectos': se recalcula con cualquier cambio de tareas o del proyecto. */
+  costo: (id: number) => ['proyectos', 'costo', id] as const,
+  hitos: (id: number) => ['hitos', id] as const,
   bloqueos: (f: object) => ['bloqueos', f] as const,
   tareasProyecto: (id: number) => ['tareas', 'proyecto', id] as const,
   tareasPersona: (id_usuario?: number) => ['tareas', 'persona', id_usuario ?? 'yo'] as const,
@@ -38,6 +44,13 @@ export const keys = {
   horasLaborales: (desde: string, hasta: string) => ['configuracion', 'horas', desde, hasta] as const,
   plantillaEtapas: (d: DepartamentoProyecto) => ['departamentos', d, 'etapas'] as const,
   etiquetas: (d?: DepartamentoProyecto) => ['etiquetas', d ?? 'todas'] as const,
+  catalogoReportes: ['reportes', 'catalogo'] as const,
+  dashboards: ['reportes', 'dashboards'] as const,
+  consultaReporte: (q: ConsultaReporte) => ['reportes', 'consulta', q] as const,
+  canalesChat: ['envios', 'canales'] as const,
+  calendarioEstado: ['calendario', 'estado'] as const,
+  reuniones: (mes: string) => ['calendario', 'reuniones', mes] as const,
+  envios: ['envios', 'lista'] as const,
 }
 
 // ---------- Empresas y áreas ----------
@@ -422,10 +435,60 @@ export function useCreateAsignacion(id_proyecto: number) {
     mutationFn: (body: AsignacionCreate) => http.post<Asignacion>(`/proyectos/${id_proyecto}/asignaciones`, body),
     onSuccess: () => Promise.all([
       qc.invalidateQueries({ queryKey: keys.asignaciones(id_proyecto) }),
+      qc.invalidateQueries({ queryKey: keys.costo(id_proyecto) }),
       ...['capacidad', 'bitacora'].map((k) => qc.invalidateQueries({ queryKey: [k] })),
       qc.invalidateQueries({ queryKey: ['usuarios', 'asignaciones'] }),
     ]),
   })
+}
+
+// ---------- Costo ----------
+export const useCostoProyecto = (id_proyecto: number) =>
+  useQuery({
+    queryKey: keys.costo(id_proyecto),
+    queryFn: () => http.get<CostoProyecto>(`/proyectos/${id_proyecto}/costo`),
+    enabled: id_proyecto > 0,
+  })
+
+// ---------- Hitos y entregables ----------
+/** Un conjunto incluye los de sus subproyectos. */
+export const useHitos = (id_proyecto: number) =>
+  useQuery({
+    queryKey: keys.hitos(id_proyecto),
+    queryFn: () => http.get<Hito[]>(`/proyectos/${id_proyecto}/hitos`),
+    enabled: id_proyecto > 0,
+  })
+
+/** Los hitos se ven también en las tareas (contador) y en la lista del conjunto. */
+function useInvalidarHitos() {
+  const qc = useQueryClient()
+  return () => { for (const key of [['hitos'], ['tareas']]) qc.invalidateQueries({ queryKey: key }) }
+}
+
+export function useCrearHito(id_proyecto: number) {
+  const invalidar = useInvalidarHitos()
+  return useMutation({ mutationFn: (body: HitoCreate) => http.post<Hito>(`/proyectos/${id_proyecto}/hitos`, body), onSuccess: invalidar })
+}
+
+export function useActualizarHito(id_proyecto: number) {
+  const invalidar = useInvalidarHitos()
+  return useMutation({
+    mutationFn: ({ id_hito, ...body }: HitoUpdate & { id_hito: number }) => http.patch<Hito>(`/proyectos/${id_proyecto}/hitos/${id_hito}`, body),
+    onSuccess: invalidar,
+  })
+}
+
+export function useEstadoHito(id_proyecto: number) {
+  const invalidar = useInvalidarHitos()
+  return useMutation({
+    mutationFn: ({ id_hito, ...body }: HitoEstadoIn & { id_hito: number }) => http.post<Hito>(`/proyectos/${id_proyecto}/hitos/${id_hito}/estado`, body),
+    onSuccess: invalidar,
+  })
+}
+
+export function useEliminarHito(id_proyecto: number) {
+  const invalidar = useInvalidarHitos()
+  return useMutation({ mutationFn: (id_hito: number) => http.delete(`/proyectos/${id_proyecto}/hitos/${id_hito}`), onSuccess: invalidar })
 }
 
 // ---------- Equipos de trabajo ----------
@@ -546,7 +609,8 @@ function useInvalidarTareas() {
   const qc = useQueryClient()
   return () => {
     // Las tareas cuentan en la carga (capacidad) y en las horas en tareas de cada asignación.
-    for (const key of [['tareas'], ['proyectos'], ['etapas'], ['asignaciones'], ['capacidad']]) qc.invalidateQueries({ queryKey: key })
+    // Borrar una tarea borra sus hitos; el costo cuelga de 'proyectos'.
+    for (const key of [['tareas'], ['proyectos'], ['etapas'], ['asignaciones'], ['capacidad'], ['hitos']]) qc.invalidateQueries({ queryKey: key })
   }
 }
 
@@ -695,4 +759,112 @@ export function useLeerNotificacion() {
       http.post<void>(id_mencion ? `/notificaciones/${id_mencion}/leer` : '/notificaciones/leer-todas'),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.notificaciones }),
   })
+}
+
+// ---------- Reportes ----------
+export const useCatalogoReportes = (enabled = true) =>
+  useQuery({ queryKey: keys.catalogoReportes, queryFn: () => http.get<CatalogoReporte>('/reportes/catalogo'), staleTime: Infinity, enabled })
+
+/** Propios y plantillas. La primera vez, la API copia la plantilla general como «Mi dashboard». */
+export const useDashboards = (enabled = true) =>
+  useQuery({ queryKey: keys.dashboards, queryFn: () => http.get<DashboardsReporte>('/reportes/dashboards'), enabled })
+
+/** Datos de un widget, con los filtros del dashboard. */
+export const useConsultaReporte = (q: ConsultaReporte, enabled = true) =>
+  useQuery({
+    queryKey: keys.consultaReporte(q),
+    queryFn: () => http.post<ResultadoReporte>('/reportes/consulta', q),
+    enabled, staleTime: 60_000, placeholderData: keepPreviousData,
+  })
+
+/** Reemplaza (o agrega) el dashboard en la lista en caché, sin volver a pedirla. */
+function useGuardarEnLista() {
+  const qc = useQueryClient()
+  return (d: DashboardReporte) => qc.setQueryData<DashboardsReporte>(keys.dashboards, (prev) => {
+    if (!prev) return prev
+    const lista = d.es_plantilla ? 'plantillas' : 'dashboards'
+    const otros = prev[lista].filter((x) => x.id_dashboard !== d.id_dashboard)
+    const actual = prev[lista].some((x) => x.id_dashboard === d.id_dashboard)
+      ? prev[lista].map((x) => (x.id_dashboard === d.id_dashboard ? d : x))
+      : [...otros, d]
+    const ajustados = d.predeterminado && !d.es_plantilla ? actual.map((x) => (x.id_dashboard === d.id_dashboard ? x : { ...x, predeterminado: false })) : actual
+    return { ...prev, [lista]: ajustados }
+  })
+}
+
+export function useCrearDashboard() {
+  const guardar = useGuardarEnLista()
+  return useMutation({ mutationFn: (body: DashboardIn) => http.post<DashboardReporte>('/reportes/dashboards', body), onSuccess: guardar })
+}
+
+export function useActualizarDashboard() {
+  const guardar = useGuardarEnLista()
+  return useMutation({
+    mutationFn: ({ id, ...body }: DashboardUpdate & { id: number }) => http.patch<DashboardReporte>(`/reportes/dashboards/${id}`, body),
+    onSuccess: guardar,
+  })
+}
+
+export function useRestablecerDashboard() {
+  const guardar = useGuardarEnLista()
+  return useMutation({ mutationFn: (id: number) => http.post<DashboardReporte>(`/reportes/dashboards/${id}/restablecer`), onSuccess: guardar })
+}
+
+export function useEliminarDashboard() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => http.delete(`/reportes/dashboards/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.dashboards }),
+  })
+}
+
+// ---------- Envíos a Google Chat ----------
+export const useCanalesChat = (enabled = true) =>
+  useQuery({ queryKey: keys.canalesChat, queryFn: () => http.get<CanalChat[]>('/envios/canales'), enabled })
+
+function useMutacionCanal<V, R>(fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ['envios'] }) })
+}
+export const useCrearCanalChat = () => useMutacionCanal((b: { nombre: string; webhook_url: string }) => http.post<CanalChat>('/envios/canales', b))
+export const useEliminarCanalChat = () => useMutacionCanal((id: number) => http.delete(`/envios/canales/${id}`))
+export const useProbarCanalChat = () => useMutation({ mutationFn: (id: number) => http.post<ResultadoEnvio>(`/envios/canales/${id}/probar`) })
+
+/** Programados propios (el Administrador, todos). */
+export const useEnvios = (enabled = true) =>
+  useQuery({ queryKey: keys.envios, queryFn: () => http.get<EnvioReporte[]>('/envios'), enabled })
+
+export const useCrearEnvio = () => useMutacionCanal((b: EnvioIn) => http.post<EnvioReporte>('/envios', b))
+export const useActualizarEnvio = () =>
+  useMutacionCanal(({ id, ...b }: Partial<EnvioIn> & { id: number }) => http.patch<EnvioReporte>(`/envios/${id}`, b))
+export const useEliminarEnvio = () => useMutacionCanal((id: number) => http.delete(`/envios/${id}`))
+
+/** Envía ya un programado (no mueve su próxima fecha). */
+export const useEnviarProgramado = () => useMutacionCanal((id: number) => http.post<ResultadoEnvio>(`/envios/${id}/enviar`))
+
+/** Envía ya el informe PDF de un dashboard completo, sin programarlo. */
+export const useEnviarAhora = () =>
+  useMutation({ mutationFn: (b: { id_dashboard: number; id_canal: number }) => http.post<ResultadoEnvio>('/envios/ahora', b) })
+
+/** Descarga el informe PDF del dashboard completo. */
+export const useDescargarPdf = () =>
+  useMutation({ mutationFn: (d: { id: number; nombre: string }) => http.descargar(`/reportes/dashboards/${d.id}/pdf`, `${d.nombre}.pdf`) })
+
+// ---------- Google Calendar (tiempo en reuniones) ----------
+export const useEstadoCalendario = () =>
+  useQuery({ queryKey: keys.calendarioEstado, queryFn: () => http.get<EstadoCalendario>('/calendario/estado') })
+
+export const useReuniones = (mes: string, enabled: boolean) =>
+  useQuery({
+    queryKey: keys.reuniones(mes), queryFn: () => http.get<ReunionesMes>('/calendario/reuniones', { mes }),
+    enabled, staleTime: 5 * 60_000, retry: false, placeholderData: keepPreviousData,
+  })
+
+/** Lleva a Google para autorizar; al volver, la API redirige a /perfil?calendario=… */
+export const useConectarCalendario = () =>
+  useMutation({ mutationFn: () => http.post<{ url: string }>('/calendario/conectar'), onSuccess: ({ url }) => { window.location.href = url } })
+
+export function useDesconectarCalendario() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: () => http.delete('/calendario'), onSuccess: () => qc.invalidateQueries({ queryKey: ['calendario'] }) })
 }

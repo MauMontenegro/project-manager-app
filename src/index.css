@@ -24,6 +24,18 @@
   --info-soft: #e8f0fe;
   --neutral-soft: #eceff3;
   --ring: rgb(37 99 235 / 0.35);
+  /* Gráficas: paleta categórica validada (orden fijo = separación para daltonismo) y trazos de apoyo. */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --series-6: #008300;
+  --series-7: #6250d6;
+  --series-8: #e34948;
+  --series-otros: #9aa1ab;
+  --chart-grid: #eceef1;
+  --chart-axis: #c9ced6;
 }
 
 .dark {
@@ -48,6 +60,17 @@
   --info-soft: #172a4d;
   --neutral-soft: #222936;
   --ring: rgb(76 141 255 / 0.4);
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --series-6: #008300;
+  --series-7: #9085e9;
+  --series-8: #e66767;
+  --series-otros: #5d6573;
+  --chart-grid: #222833;
+  --chart-axis: #38414f;
 }
 
 @theme inline {

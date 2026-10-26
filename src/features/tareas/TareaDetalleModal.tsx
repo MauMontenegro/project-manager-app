@@ -14,6 +14,7 @@ import { formatDate, formatDateTime, formatHours, num } from '@/lib/format'
 import { ESTADOS_FINALES, parteTarea, type EventoTarea, type Involucrado, type Tarea, type TareaRelacionada } from '@/types/api'
 import { EtiquetasList } from '@/features/proyectos/Etiquetas'
 import { SeguimientoTarea } from '@/features/bloqueos/SeguimientoTarea'
+import { HitosDeTarea } from '@/features/hitos/Hitos'
 import { origenTarea } from './fechas'
 import { MencionesInput, mencionesEnTexto } from './MencionesInput'
 
@@ -74,6 +75,8 @@ export function TareaDetalleModal({ tarea, onEditar, gestiona, irA, onClose }: {
             <Relacionadas titulo="Bloquea a" tarea={tarea} tareas={tarea.dependientes} />
           </div>
         )}
+
+        {tarea.id_proyecto != null && <HitosDeTarea tarea={{ ...tarea, id_proyecto: tarea.id_proyecto }} />}
 
         {tarea.id_proyecto != null && <SeguimientoTarea tarea={tarea} gestiona={gestiona ?? !!onEditar} />}
 

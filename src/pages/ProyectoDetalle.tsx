@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertOctagon, ArrowLeft, CalendarDays, Check, GanttChart, KanbanSquare, Layers, Pencil, Plus, RefreshCw, Table2, Trash2, Users, X } from 'lucide-react'
 import {
-  useAgregarSubproyecto, useAreas, useAsignaciones, useBloqueos, useDeleteProyecto, useEtapas, useProyecto,
+  useAgregarSubproyecto, useAreas, useAsignaciones, useBloqueos, useDeleteProyecto, useEtapas, useHitos, useProyecto,
   useEquiposTrabajo, useQuitarSubproyecto, useTareasProyecto, useUsuarios,
 } from '@/api/hooks'
 import { usePermisos } from '@/auth/AuthProvider'
@@ -26,6 +26,8 @@ import { PanelBloqueos } from '@/features/bloqueos/PanelBloqueos'
 import { CambiarEstadoModal } from '@/features/proyectos/CambiarEstadoModal'
 import { ProyectoFormModal } from '@/features/proyectos/ProyectoFormModal'
 import { EtapaFormModal } from '@/features/etapas/EtapaFormModal'
+import { ContadorHitos, HitosResumenCard, HitosTab } from '@/features/hitos/Hitos'
+import { CostoProyectoCard } from '@/features/proyectos/CostoProyecto'
 import { CalendarioTareas } from '@/features/tareas/CalendarioTareas'
 import { CronogramaTareas } from '@/features/tareas/CronogramaTareas'
 import { KanbanBoard } from '@/features/tareas/KanbanBoard'
@@ -39,7 +41,7 @@ import {
   type ProyectoDetalle as Detalle, type Tarea,
 } from '@/types/api'
 
-type TabId = 'resumen' | 'tareas' | 'etapas' | 'asignaciones' | 'bloqueos'
+type TabId = 'resumen' | 'tareas' | 'hitos' | 'etapas' | 'asignaciones' | 'bloqueos'
 
 const VISTAS = [
   { id: 'tabla', label: 'Tabla', icon: Table2 },
@@ -56,6 +58,7 @@ export default function ProyectoDetalle() {
   const asignaciones = useAsignaciones(id)
   const bloqueos = useBloqueos({ id_proyecto: id, limit: 200 })
   const tareas = useTareasProyecto(id)
+  const hitos = useHitos(id)
   const { gestionaProyecto } = usePermisos()
 
   // ?tarea=ID (p. ej. desde una notificación de mención) abre la pestaña Tareas con ese detalle.
@@ -80,6 +83,7 @@ export default function ProyectoDetalle() {
 
   const p = proyecto.data
   const abiertos = bloqueos.data?.filter((b) => !b.fecha_fin_bloqueo).length ?? 0
+  const hitosAbiertos = hitos.data?.filter((h) => h.estado_hito !== 'Aprobado').length
 
   // Un conjunto no tiene etapas ni asignaciones propias: se trabaja en sus subproyectos. Su pestaña de tareas es
   // la vista general (las de todos los subproyectos más las suyas propias).
@@ -88,15 +92,17 @@ export default function ProyectoDetalle() {
       <>
         <Header p={p} />
         <Tabs
-          label="Secciones del proyecto" value={tab === 'tareas' || tab === 'bloqueos' ? tab : 'resumen'} onChange={setTab}
+          label="Secciones del proyecto" value={tab === 'tareas' || tab === 'hitos' || tab === 'bloqueos' ? tab : 'resumen'} onChange={setTab}
           tabs={[
             { id: 'resumen', label: 'Resumen' }, { id: 'tareas', label: 'Tareas', count: tareas.data?.length },
+            { id: 'hitos', label: 'Hitos y entregables', count: hitosAbiertos || undefined },
             { id: 'bloqueos', label: 'Bloqueos y desfases', count: abiertos || undefined },
           ]}
         />
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="pt-6">
           {tab === 'tareas' ? <TareasTab p={p} idTareaInicial={tareaParam} />
-            : tab === 'bloqueos' ? <BloqueosTab p={p} /> : <Resumen p={p} />}
+            : tab === 'hitos' ? <HitosTab p={p} etapas={[]} tareas={tareas.data ?? []} />
+            : tab === 'bloqueos' ? <BloqueosTab p={p} /> : <Resumen p={p} onVerHitos={() => setTab('hitos')} />}
         </div>
       </>
     )
@@ -120,14 +126,16 @@ export default function ProyectoDetalle() {
         tabs={[
           { id: 'resumen', label: 'Resumen' },
           { id: 'tareas', label: 'Tareas', count: tareas.data?.length },
+          { id: 'hitos', label: 'Hitos y entregables', count: hitosAbiertos || undefined },
           { id: 'etapas', label: 'Etapas', count: etapas.data?.length },
           { id: 'asignaciones', label: 'Asignaciones', count: asignaciones.data?.length },
           { id: 'bloqueos', label: 'Bloqueos y desfases', count: abiertos || undefined },
         ]}
       />
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="pt-6">
-        {tab === 'resumen' && <Resumen p={p} />}
+        {tab === 'resumen' && <Resumen p={p} onVerHitos={() => setTab('hitos')} />}
         {tab === 'tareas' && <TareasTab p={p} idTareaInicial={tareaParam} />}
+        {tab === 'hitos' && <HitosTab p={p} etapas={etapas.data ?? []} tareas={tareas.data ?? []} />}
         {tab === 'etapas' && <EtapasTab idProyecto={id} cerrado={isFinal(p.estado_proyecto) || !gestionaProyecto(p)} />}
         {tab === 'asignaciones' && <AsignacionesTab p={p} />}
         {tab === 'bloqueos' && <BloqueosTab p={p} />}
@@ -166,13 +174,18 @@ function Header({ p }: { p: Detalle }) {
   const avance = num(p.porcentaje_avance)
   const tareas = useTareasProyecto(p.id_proyecto)
   const etapas = useEtapas(p.id_proyecto)
+  const hitos = useHitos(p.id_proyecto)
   const lista = etapas.data ?? []
   const actual = lista.find((e) => e.nombre_etapa === p.etapa_actual)?.orden_secuencia ?? 1
   const peso = lista.length ? 100 / lista.length : 0
   const pct = (n: number) => Math.round(n * 10) / 10
   const conteo = (orden: number) => {
     const deEtapa = tareas.data?.filter((t) => t.orden_etapa === orden) ?? []
-    return { total: deEtapa.length, hechas: deEtapa.filter((t) => t.estado === 'Finalizado').length }
+    const suyos = hitos.data?.filter((h) => h.orden_etapa === orden) ?? []
+    return {
+      total: deEtapa.length, hechas: deEtapa.filter((t) => t.estado === 'Finalizado').length,
+      hitos: suyos.length, aprobados: suyos.filter((h) => h.estado_hito === 'Aprobado').length,
+    }
   }
 
   return (
@@ -217,7 +230,7 @@ function Header({ p }: { p: Detalle }) {
             {lista.map((e, i) => {
               const esActual = e.orden_secuencia === actual
               const hecha = e.orden_secuencia < actual || (esActual && p.estado_proyecto === 'Completado')
-              const { total, hechas } = conteo(e.orden_secuencia)
+              const { total, hechas, hitos: nHitos, aprobados } = conteo(e.orden_secuencia)
               return (
                 <li key={e.id_etapa} aria-current={esActual ? 'step' : undefined}
                   className={cn('rounded-lg border px-3 py-2', esActual ? 'border-brand bg-brand-soft' : 'border-border')}>
@@ -225,7 +238,12 @@ function Header({ p }: { p: Detalle }) {
                     {hecha && <Check className="size-3.5 text-ok" aria-label="Completada" />}{i + 1} · {pct(peso * i)}–{pct(peso * (i + 1))} %
                   </p>
                   <p className={cn('text-sm', esActual ? 'font-semibold' : 'font-medium', !esActual && !hecha && 'text-muted')}>{e.nombre_etapa}</p>
-                  {total > 0 && <p className="mt-1 text-xs text-muted tabular-nums">{hechas}/{total} tareas</p>}
+                  {(total > 0 || nHitos > 0) && (
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted tabular-nums">
+                      {total > 0 && <span>{hechas}/{total} tareas</span>}
+                      <ContadorHitos total={nHitos} aprobados={aprobados} />
+                    </p>
+                  )}
                   {esActual && e.descripcion && <p className="mt-1 text-xs text-muted">{e.descripcion}</p>}
                 </li>
               )
@@ -529,11 +547,13 @@ function EliminarProyectoDialog({ p, onClose }: { p: Detalle; onClose: () => voi
   )
 }
 
-function Resumen({ p }: { p: Detalle }) {
+function Resumen({ p, onVerHitos }: { p: Detalle; onVerHitos: () => void }) {
   const { map: usuarios } = useUsuarioMap()
   const { map: empresas } = useEmpresaMap()
   const areas = new Map(useAreas().data?.map((a) => [a.id_area, a]))
   const lider = usuarios.get(p.lider_id)
+  const po = p.product_owner_id != null ? usuarios.get(p.product_owner_id) : undefined
+  const areaPO = p.product_owner_id_area != null ? areas.get(p.product_owner_id_area) : undefined
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
@@ -555,6 +575,8 @@ function Resumen({ p }: { p: Detalle }) {
             ))}
           </div>
         </Card>
+
+        <CostoProyectoCard idProyecto={p.id_proyecto} conjunto={p.es_conjunto} />
 
         <Card>
           <CardHeader title="Empresas impactadas" subtitle={`${p.empresas_impactadas.length} en total`} />
@@ -579,33 +601,56 @@ function Resumen({ p }: { p: Detalle }) {
         </Card>
       </div>
 
-      <Card className="h-fit">
-        <CardHeader title="Datos clave" />
-        <div className="space-y-5 p-5">
-          <div>
-            <p className="text-xs font-medium tracking-wide text-muted uppercase">Líder</p>
-            <div className="mt-2 flex items-center gap-3">
-              <Avatar name={lider?.nombre ?? '?'} />
-              <div><p className="text-sm font-medium">{lider?.nombre ?? `Usuario #${p.lider_id}`}</p><p className="text-xs text-muted">{lider?.correo}</p></div>
+      <div className="space-y-6">
+        <Card>
+          <CardHeader title="Datos clave" />
+          <div className="space-y-5 p-5">
+            <div>
+              <p className="text-xs font-medium tracking-wide text-muted uppercase">Líder</p>
+              <div className="mt-2 flex items-center gap-3">
+                <Avatar name={lider?.nombre ?? '?'} />
+                <div><p className="text-sm font-medium">{lider?.nombre ?? `Usuario #${p.lider_id}`}</p><p className="text-xs text-muted">{lider?.correo}</p></div>
+              </div>
             </div>
+            <div>
+              <p className="text-xs font-medium tracking-wide text-muted uppercase">Product Owner</p>
+              {p.product_owner_id == null && !p.product_owner_nombre ? (
+                <p className="mt-1 text-sm text-muted italic">Sin definir: quién valida los resultados (el cliente).</p>
+              ) : (
+                <div className="mt-2 flex items-center gap-3">
+                  <Avatar name={po?.nombre ?? p.product_owner_nombre ?? '?'} />
+                  <div>
+                    <p className="text-sm font-medium">
+                      {po?.nombre ?? p.product_owner_nombre ?? `Usuario #${p.product_owner_id}`}
+                      {p.product_owner_id == null && <span className="ml-1.5 text-xs font-normal text-muted">Externo</span>}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {[po?.correo ?? p.product_owner_correo,
+                        areaPO && `${empresas.get(areaPO.id_empresa)?.nombre_empresa ?? ''} · ${areaPO.nombre_area}`].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+            <DescriptionList items={[
+              { label: 'Fecha de inicio', value: formatDate(p.fecha_inicio) },
+              { label: 'Fecha tentativa', value: formatDate(p.fecha_tentativa) },
+              { label: 'Fecha comprometida', value: formatDate(p.fecha_comprometida) },
+              { label: 'Cierre real', value: formatDate(p.fecha_real_cierre) },
+              p.es_conjunto ? {
+                label: 'Horas presupuestadas',
+                value: p.horas_presupuestadas == null ? 'Sin presupuesto' : `${formatHours(p.horas_presupuestadas)} (suma de los subproyectos)`,
+              } : {
+                label: 'Horas en tareas',
+                value: p.horas_presupuestadas == null
+                  ? `${formatHours(p.horas_en_tareas)} (sin presupuesto)`
+                  : `${formatHours(p.horas_en_tareas)} de ${formatHours(p.horas_presupuestadas)} (${p.horas_presupuestadas_manual ? 'ajustadas a mano' : 'calculadas'})`,
+              },
+            ]} />
           </div>
-          <DescriptionList items={[
-            { label: 'Fecha de inicio', value: formatDate(p.fecha_inicio) },
-            { label: 'Fecha tentativa', value: formatDate(p.fecha_tentativa) },
-            { label: 'Fecha comprometida', value: formatDate(p.fecha_comprometida) },
-            { label: 'Cierre real', value: formatDate(p.fecha_real_cierre) },
-            p.es_conjunto ? {
-              label: 'Horas presupuestadas',
-              value: p.horas_presupuestadas == null ? 'Sin presupuesto' : `${formatHours(p.horas_presupuestadas)} (suma de los subproyectos)`,
-            } : {
-              label: 'Horas en tareas',
-              value: p.horas_presupuestadas == null
-                ? `${formatHours(p.horas_en_tareas)} (sin presupuesto)`
-                : `${formatHours(p.horas_en_tareas)} de ${formatHours(p.horas_presupuestadas)} (${p.horas_presupuestadas_manual ? 'ajustadas a mano' : 'calculadas'})`,
-            },
-          ]} />
-        </div>
-      </Card>
+        </Card>
+        <HitosResumenCard p={p} onVerTodos={onVerHitos} />
+      </div>
     </div>
   )
 }

@@ -7,7 +7,7 @@ Documento de referencia para el desarrollo del frontend. Describe convenciones, 
 - **Documentación interactiva (OpenAPI):** `/docs` (Swagger) y `/openapi.json` (útil para generar clientes tipados)
 - **Health check:** `GET /health` → `{"status": "ok"}`
 - **Formato:** JSON (`Content-Type: application/json`)
-- **Autenticación:** `Authorization: Bearer <ID token de Firebase>` (Google o Microsoft) en todo `/api/v1`. Con `AUTH_ENABLED=false` (desarrollo) no se pide token y cada petición actúa como un Director local; con `LOCAL_ID_USUARIO=<id>` ese Director local es esa persona del Equipo (para probar perfil, tareas propias y menciones). Ver §2.5.
+- **Autenticación:** `Authorization: Bearer <token>` en todo `/api/v1` (salvo `POST /auth/login`): la sesión que emite `POST /auth/login` (correo y contraseña). Con `AUTH_ENABLED=false` (desarrollo) no se pide token y cada petición actúa como un Director local; con `LOCAL_ID_USUARIO=<id>` ese Director local es esa persona del Equipo (para probar perfil, tareas propias y menciones). Ver §2.5.
 - **CORS:** permitido para `http://localhost:3000` y `http://localhost:5173` (configurable con `CORS_ORIGINS`).
 
 ---
@@ -73,7 +73,7 @@ El frontend debe distinguir ambos 422 comprobando si `detail` es `string` o `arr
 
 ### 2.5 Autenticación y permisos
 
-La API valida el ID token de Firebase (firma, emisor, audiencia `FIREBASE_PROJECT_ID`, vigencia) y busca al usuario **activo** cuyo `correo` coincide con el del token. Los correos de `BOOTSTRAP_ADMIN_EMAILS` entran como Director aunque aún no estén en el Equipo (sirve para dar de alta al primer Director).
+La API emite la sesión al entrar con correo y contraseña (`POST /auth/login`) y en cada petición carga al usuario **activo** del token.
 
 | Rol | Puede |
 | :--- | :--- |

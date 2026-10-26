@@ -23,6 +23,7 @@ import { cn } from '@/lib/cn'
 import { BANDAS, bandaSemana, formatSemana, formatUtilizacion, lunesISO } from '@/lib/capacidad'
 import { formatDate, formatDateTime, formatHours, formatNumber, num, todayISO } from '@/lib/format'
 import type { CapacidadPersona, Usuario } from '@/types/api'
+import { ReunionesCard } from '@/features/calendario/ReunionesCard'
 
 const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 })
 
@@ -122,6 +123,7 @@ export function Ficha({ u, perfil }: { u: Usuario; perfil?: boolean }) {
           <LideraCard id={u.id_usuario} />
         </div>
         <div className="space-y-6">
+          {perfil && <ReunionesCard capacidadSemanal={u.capacidad_horas_semanales} />}
           <Card>
             <CardHeader title="Datos" />
             <div className="p-5">

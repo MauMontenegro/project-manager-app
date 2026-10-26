@@ -8,6 +8,7 @@ const Dashboard = lazy(() => import('@/pages/Dashboard'))
 const Proyectos = lazy(() => import('@/pages/Proyectos'))
 const ProyectoDetalle = lazy(() => import('@/pages/ProyectoDetalle'))
 const Bloqueos = lazy(() => import('@/pages/Bloqueos'))
+const Reportes = lazy(() => import('@/pages/Reportes'))
 const EquiposTrabajo = lazy(() => import('@/pages/EquiposTrabajo'))
 const EquipoTrabajoDetalle = lazy(() => import('@/pages/EquipoTrabajoDetalle'))
 const MisTareas = lazy(() => import('@/pages/MisTareas'))
@@ -36,6 +37,7 @@ export default function App() {
           <Route path="operacion" element={<RedirigirOperacion />} />
           <Route path="perfil" element={<MiPerfil />} />
           <Route path="bloqueos" element={<Bloqueos />} />
+          <Route path="reportes" element={<Reportes />} />
           <Route path="equipos-trabajo" element={<EquiposTrabajo />} />
           <Route path="equipos-trabajo/:id" element={<EquipoTrabajoDetalle />} />
           <Route path="equipo" element={<Equipo />} />

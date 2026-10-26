@@ -4,5 +4,3 @@ dist
 .env
 .DS_Store
 *.tsbuildinfo
-firebase-debug.log
-.firebase

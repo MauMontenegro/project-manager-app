@@ -125,10 +125,35 @@ function safeJson(text: string): unknown {
   }
 }
 
+/** Descarga un archivo autenticado (p. ej. un PDF) y lo guarda con `nombre`. */
+async function descargar(path: string, nombre: string): Promise<void> {
+  const headers: Record<string, string> = {}
+  const token = await getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  let res: Response
+  try {
+    res = await fetch(buildUrl(path), { headers })
+  } catch {
+    throw new ApiError(0, null, 'No se pudo conectar con el servidor. Verifica que el backend esté en ejecución.')
+  }
+  if (res.status === 401) onUnauthorized()
+  if (!res.ok) {
+    const data = safeJson(await res.text()) as { detail?: unknown } | null
+    throw new ApiError(res.status, data?.detail, `Error ${res.status} del servidor`)
+  }
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = nombre
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
 export const http = {
   get: <T>(path: string, query?: Query) => request<T>('GET', path, { query }),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, { body: body ?? {} }),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, { body }),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, { body }),
   delete: <T = void>(path: string) => request<T>('DELETE', path),
+  descargar,
 }

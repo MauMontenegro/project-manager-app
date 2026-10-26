@@ -18,6 +18,7 @@ import { formatDate, formatHours, num, todayISO } from '@/lib/format'
 import { ApiError } from '@/lib/http'
 import { ESTADOS_TAREA, fechaFinProyecto, type EstadoTarea, type ProyectoDetalle, type Tarea, type TareaUpdate } from '@/types/api'
 import { formatDesfase } from '@/features/bloqueos/tiempo'
+import { ContadorHitos } from '@/features/hitos/Hitos'
 import { dependenciasPendientes, nombreRelacionada } from './KanbanBoard'
 import { origenTarea, puntoEstado, textoPeriodo } from './fechas'
 
@@ -512,6 +513,7 @@ function FilaTarea({
               <MessageSquare className="size-3.5" aria-hidden />{t.num_comentarios}
             </button>
           )}
+          <ContadorHitos total={t.num_hitos} aprobados={t.hitos_aprobados} className="shrink-0" />
           <button type="button" onClick={onAbrir} aria-label={`Abrir “${t.titulo}”`} title="Abrir detalle, historial y comentarios"
             className="shrink-0 rounded-md p-1.5 text-muted hover:bg-surface-2 hover:text-brand focus-visible:opacity-100 sm:opacity-0 sm:group-hover/fila:opacity-100">
             <Maximize2 className="size-3.5" aria-hidden />

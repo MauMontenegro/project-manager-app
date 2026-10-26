@@ -42,7 +42,20 @@ interface FormValues {
   etiquetas: number[]
   /** Equipo de trabajo (opcional); '' = sin equipo. */
   id_equipo_trabajo: string
+  /** Product Owner: nadie aún, una persona del sistema o una externa (sin cuenta). */
+  po_tipo: TipoProductOwner
+  product_owner_id: string
+  po_nombre: string
+  po_correo: string
+  /** Solo para elegir el área; no se envía. */
+  po_id_empresa: string
+  po_id_area: string
 }
+
+type TipoProductOwner = 'ninguno' | 'usuario' | 'externo'
+const TIPOS_PO: Array<{ id: TipoProductOwner; label: string }> = [
+  { id: 'ninguno', label: 'Sin definir' }, { id: 'usuario', label: 'Persona del sistema' }, { id: 'externo', label: 'Externo' },
+]
 
 const required = 'Este campo es obligatorio'
 const notBlank = (v: string) => v.trim() !== '' || required
@@ -73,6 +86,8 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
   const todasEtiquetas = useEtiquetas()
   const equiposTrabajo = useEquiposTrabajo()
   const lideres = (personas.data ?? []).filter((u) => u.tipo_recurso !== 'Activo')
+  const todasAreas = useAreas()
+  const areaPO = todasAreas.data?.find((a) => a.id_area === proyecto?.product_owner_id_area)
 
   // Departamentos en los que quien edita puede crear un proyecto propio o al que puede moverlo.
   // Al crear: donde puede crear (Gerente o Líder, el suyo). Al mover: solo Gerente o Administrador.
@@ -106,9 +121,19 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
       departamento: proyecto?.departamento ?? '',
       etiquetas: proyecto?.etiquetas.map((e) => e.id_etiqueta) ?? [],
       id_equipo_trabajo: String(proyecto ? proyecto.id_equipo_trabajo ?? '' : equipoTrabajoInicial ?? ''),
+      po_tipo: proyecto?.product_owner_id != null ? 'usuario' : proyecto?.product_owner_nombre ? 'externo' : 'ninguno',
+      product_owner_id: proyecto?.product_owner_id != null ? String(proyecto.product_owner_id) : '',
+      po_nombre: proyecto?.product_owner_nombre ?? '',
+      po_correo: proyecto?.product_owner_correo ?? '',
+      po_id_empresa: '',
+      po_id_area: proyecto?.product_owner_id_area != null ? String(proyecto.product_owner_id_area) : '',
     },
   })
   const { register, handleSubmit, control, setError, setValue, getValues, watch, formState: { errors } } = form
+  // Al editar, la empresa del Product Owner externo sale de su área (cuando llegan las áreas).
+  useEffect(() => {
+    if (areaPO && !getValues('po_id_empresa')) setValue('po_id_empresa', String(areaPO.id_empresa))
+  }, [areaPO]) // eslint-disable-line react-hooks/exhaustive-deps
   const deptos = watch('deptos')
   const departamento = watch('departamento')
   const conjunto = editing ? proyecto!.es_conjunto : deptos.length > 1
@@ -179,6 +204,11 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
       etiquetas: v.etiquetas.filter((id) => opcionesEtiquetas.some((e) => e.id_etiqueta === id)),
       // Un subproyecto toma el de su conjunto: no se envía.
       ...(!esSubproyecto && { id_equipo_trabajo: v.id_equipo_trabajo ? Number(v.id_equipo_trabajo) : null }),
+      // Siempre los cuatro: al cambiar de persona del sistema a externa (o al quitarlo) se limpian los otros.
+      product_owner_id: v.po_tipo === 'usuario' ? Number(v.product_owner_id) : null,
+      product_owner_nombre: v.po_tipo === 'externo' ? v.po_nombre.trim() : null,
+      product_owner_correo: v.po_tipo === 'externo' ? emptyToNull(v.po_correo.trim()) : null,
+      product_owner_id_area: v.po_tipo === 'externo' && v.po_id_area ? Number(v.po_id_area) : null,
     }
     const ids = v.empresas.map((e) => e.id_empresa)
     const dup = ids.findIndex((id, i) => ids.indexOf(id) !== i)
@@ -282,6 +312,8 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
               <OpcionesLider usuarios={lideres} primero={editing ? proyecto!.departamento ?? undefined : deptos[0]} />
             </SelectField>
           )}
+
+          <ProductOwnerFields form={form} personas={lideres} empresas={empresas.data ?? []} conjunto={conjunto && !editing} />
 
           {esSubproyecto ? (
             proyecto!.id_equipo_trabajo != null && (
@@ -450,6 +482,68 @@ function OpcionesLider({ usuarios, primero }: { usuarios: Usuario[]; primero?: D
     {del.length > 0 && <optgroup label={primero}>{del.map(opcion)}</optgroup>}
     {otros.length > 0 && <optgroup label="Otros departamentos">{otros.map(opcion)}</optgroup>}
   </>
+}
+
+/** Product Owner: valida que los resultados sean correctos (funge como cliente). Una persona del sistema (puede aprobar
+ * entregables en la app) o una externa sin cuenta (quien gestiona registra su aprobación). */
+function ProductOwnerFields({ form, personas, empresas, conjunto }: {
+  form: UseFormReturn<FormValues>; personas: Usuario[]; empresas: Empresa[]; conjunto: boolean
+}) {
+  const { register, watch, setValue, formState: { errors } } = form
+  const tipo = watch('po_tipo')
+  const idEmpresa = watch('po_id_empresa')
+  const areas = useAreas(idEmpresa ? Number(idEmpresa) : undefined)
+  const empresaReg = register('po_id_empresa')
+  const tituloId = useId()
+
+  return (
+    <div role="group" aria-labelledby={tituloId} className="space-y-3 rounded-lg border border-border bg-surface-2/40 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p id={tituloId} className="text-[13px] font-medium text-fg">Product Owner <Opcional /></p>
+          <p className="text-xs text-muted">
+            Valida que los resultados sean correctos y aprueba los entregables; funge como el cliente.{conjunto && ' Sus subproyectos lo heredan.'}
+          </p>
+        </div>
+        <div role="radiogroup" aria-label="Tipo de Product Owner" className="inline-flex rounded-lg border border-border bg-surface p-0.5">
+          {TIPOS_PO.map((t) => (
+            <button key={t.id} type="button" role="radio" aria-checked={tipo === t.id} onClick={() => setValue('po_tipo', t.id)}
+              className={cn('rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                tipo === t.id ? 'bg-brand-soft text-brand' : 'text-muted hover:text-fg')}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {tipo === 'usuario' && (
+        <SelectField key={`po-${personas.length}`} label="Persona" required error={errors.product_owner_id?.message}
+          hint="Podrá ver el proyecto y aprobar o rechazar sus entregables."
+          {...register('product_owner_id', { validate: (v) => watch('po_tipo') !== 'usuario' || !!v || required })}>
+          <option value="">Selecciona…</option>
+          {personas.map((u) => <option key={u.id_usuario} value={u.id_usuario}>{u.nombre}{u.departamento ? ` · ${u.departamento}` : ''}</option>)}
+        </SelectField>
+      )}
+      {tipo === 'externo' && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField label="Nombre" required maxLength={150} placeholder="p. ej. Laura Pérez" error={errors.po_nombre?.message}
+            {...register('po_nombre', { validate: (v) => watch('po_tipo') !== 'externo' || v.trim() !== '' || required })} />
+          <TextField type="email" label="Correo" maxLength={150} placeholder="nombre@empresa.com" error={errors.po_correo?.message}
+            {...register('po_correo', { pattern: { value: /^\S+@\S+\.\S+$/, message: 'Correo no válido' } })} />
+          <SelectField key={`poe-${empresas.length}`} label="Empresa" {...empresaReg}
+            onChange={(e) => { setValue('po_id_area', ''); return empresaReg.onChange(e) }}>
+            <option value="">Sin especificar</option>
+            {empresas.map((e) => <option key={e.id_empresa} value={e.id_empresa}>{e.nombre_empresa}</option>)}
+          </SelectField>
+          <SelectField key={`poa-${idEmpresa}-${areas.isSuccess}`} label="Área que representa" disabled={!idEmpresa || areas.isPending}
+            {...register('po_id_area')}>
+            <option value="">{idEmpresa ? 'Sin especificar' : 'Elige la empresa primero'}</option>
+            {(idEmpresa ? areas.data ?? [] : []).map((a) => <option key={a.id_area} value={a.id_area}>{a.nombre_area}</option>)}
+          </SelectField>
+          <p className="text-xs text-muted sm:col-span-2">Sin cuenta en el sistema: el líder registra en su nombre la aprobación de los entregables.</p>
+        </div>
+      )}
+    </div>
+  )
 }
 
 /** Una empresa impactada: el área se elige entre las de la empresa seleccionada. */
