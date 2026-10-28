@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { Card, PageHeader } from '@/components/ui/Layout'
 import { Tabs } from '@/components/ui/Tabs'
 import { formatHours, num, todayISO } from '@/lib/format'
+import { HorasSemana } from '@/features/horas/HorasSemana'
 import { RecurrenteFormModal } from '@/features/operacion/RecurrenteFormModal'
 import { RecurrentesTabla, useGestionaPersona } from '@/features/operacion/RecurrentesTabla'
 import { TareaOperacionModal } from '@/features/operacion/TareaOperacionModal'
@@ -20,7 +21,7 @@ import { TablaTareas, type GrupoTabla } from '@/features/tareas/TablaTareas'
 import { TareaDetalleModal } from '@/features/tareas/TareaDetalleModal'
 import { aplanarProyectos, ESTADOS_FINALES, ESTADOS_TAREA, FRECUENCIAS, type Etiqueta, type Tarea } from '@/types/api'
 
-type Vista = 'tablero' | 'recurrentes'
+type Vista = 'tablero' | 'horas' | 'recurrentes'
 
 /** Periodos del tablero, por fechas de la tarea (inicio–fin). */
 const PERIODOS = [
@@ -89,7 +90,7 @@ export default function MisTareas() {
   const idUsuario = persona ? Number(persona) : undefined
   const propio = !idUsuario || idUsuario === sesion?.id_usuario
   const sinPersona = !idUsuario && sesion?.id_usuario == null
-  const vista: Vista = params.get('vista') === 'recurrentes' ? 'recurrentes' : 'tablero'
+  const vista: Vista = params.get('vista') === 'recurrentes' ? 'recurrentes' : params.get('vista') === 'horas' ? 'horas' : 'tablero'
 
   const set = (cambios: Record<string, string>) => setParams((p) => {
     const n = new URLSearchParams(p)
@@ -113,7 +114,7 @@ export default function MisTareas() {
         </>} />
 
       <Tabs label="Vistas de tareas" value={vista} onChange={(v) => set({ vista: v === 'tablero' ? '' : v })}
-        tabs={[{ id: 'tablero', label: 'Tablero' }, { id: 'recurrentes', label: 'Tareas recurrentes' }]} />
+        tabs={[{ id: 'tablero', label: 'Tablero' }, { id: 'horas', label: propio ? 'Mis horas' : 'Horas' }, { id: 'recurrentes', label: 'Tareas recurrentes' }]} />
 
       <div role="tabpanel" id={`panel-${vista}`} aria-labelledby={`tab-${vista}`} className="pt-4">
         {sinPersona ? (
@@ -121,6 +122,8 @@ export default function MisTareas() {
             description="Elige a quién quieres ver en el selector de arriba." /></Card>
         ) : vista === 'tablero' ? (
           <Tablero idUsuario={idUsuario} propio={propio} />
+        ) : vista === 'horas' ? (
+          <HorasSemana idUsuario={idUsuario} />
         ) : (
           <RecurrentesTabla filtro={{ id_usuario: idUsuario ?? sesion?.id_usuario ?? undefined }} onCrear={() => setCreando(true)} />
         )}

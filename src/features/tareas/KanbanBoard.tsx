@@ -12,6 +12,7 @@ import { ESTADOS_TAREA, parteTarea, type EstadoTarea, type Tarea, type TareaRela
 import { EtiquetasList } from '@/features/proyectos/Etiquetas'
 import { formatDesfase, formatDiasHabiles } from '@/features/bloqueos/tiempo'
 import { ContadorHitos } from '@/features/hitos/Hitos'
+import { ProveedorChip } from '@/features/proveedores/ProveedorChip'
 import { puntoEstado, textoPeriodo } from './fechas'
 
 /** Dependencias sin terminar (la tarea no puede salir de Pendiente mientras haya alguna). */
@@ -170,12 +171,21 @@ function TareaCard({ t, estado, movible, mostrarProyecto, mostrarParte, onMover,
               {t.orden_etapa != null && <span>{t.orden_etapa}. {t.nombre_etapa}</span>}
             </p>
           )}
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-muted"><Avatar name={t.nombre_usuario} className="size-5 text-[9px]" />{t.nombre_usuario}</p>
+          {t.nombre_proveedor ? (
+            <p className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted">
+              <ProveedorChip nombre={t.nombre_proveedor} />
+              <span className="inline-flex min-w-0 items-center gap-1" title="Supervisor interno">
+                supervisa <Avatar name={t.nombre_usuario} className="size-4 text-[8px]" /><span className="truncate">{t.nombre_usuario}</span>
+              </span>
+            </p>
+          ) : (
+            <p className="mt-2 flex items-center gap-1.5 text-xs text-muted"><Avatar name={t.nombre_usuario} className="size-5 text-[9px]" />{t.nombre_usuario}</p>
+          )}
         </>
       )}
 
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">
-        <span className="inline-flex items-center gap-1"><Clock className="size-3.5" aria-hidden />{formatHours(t.horas_asignadas)}</span>
+        {t.id_proveedor == null && <span className="inline-flex items-center gap-1"><Clock className="size-3.5" aria-hidden />{formatHours(t.horas_asignadas)}</span>}
         {t.num_comentarios > 0 && (
           <button type="button" onClick={onAbrir} className="inline-flex items-center gap-1 hover:text-brand"
             aria-label={`${t.num_comentarios} comentario(s)`}>

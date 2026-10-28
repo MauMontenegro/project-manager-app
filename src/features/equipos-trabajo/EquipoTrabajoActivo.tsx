@@ -50,8 +50,8 @@ export function SelectorEquipoTrabajo({ onNavigate }: { onNavigate?: () => void 
   return (
     <div className="rounded-lg border border-border bg-surface-2/40 p-2">
       <div className="mb-1 flex items-center justify-between px-1">
-        <label htmlFor="selector-equipo-trabajo" className="text-[11px] font-medium tracking-wide text-muted uppercase">Equipo de trabajo</label>
-        <Link to="/equipos-trabajo" onClick={onNavigate} title="Equipos de trabajo" aria-label="Ver equipos de trabajo"
+        <label htmlFor="selector-equipo-trabajo" className="text-[11px] font-medium tracking-wide text-muted uppercase">Línea de negocio</label>
+        <Link to="/equipos-trabajo" onClick={onNavigate} title="Líneas de negocio" aria-label="Ver líneas de negocio"
           className="rounded p-0.5 text-muted hover:bg-surface-2 hover:text-fg"><Settings2 className="size-3.5" /></Link>
       </div>
       <div className="relative">
@@ -59,7 +59,7 @@ export function SelectorEquipoTrabajo({ onNavigate }: { onNavigate?: () => void 
           style={equipo ? { background: equipo.color } : undefined} aria-hidden />
         <select id="selector-equipo-trabajo" value={id ?? ''} onChange={(e) => elegir(Number(e.target.value) || null)}
           className="w-full appearance-none truncate rounded-md border border-border bg-surface py-1.5 pr-7 pl-7 text-sm font-medium text-fg focus:border-brand focus:outline-none">
-          <option value="">Todos los equipos</option>
+          <option value="">Todas las líneas</option>
           {equipos.data?.map((e) => <option key={e.id_equipo_trabajo} value={e.id_equipo_trabajo}>{e.nombre}</option>)}
         </select>
         <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted" aria-hidden>▾</span>

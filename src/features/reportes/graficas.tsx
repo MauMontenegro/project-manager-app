@@ -17,7 +17,7 @@ const diaFmt = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short'
 export function formatValor(v: number | null | undefined, unidad: UnidadMedida, corto = false): string {
   if (v === null || v === undefined) return '—'
   const n = corto && Math.abs(v) >= 10_000 ? compacto.format(v) : entero.format(v)
-  return { n, h: `${n} h`, '%': `${n}%`, d: `${n} d` }[unidad]
+  return { n, h: `${n} h`, '%': `${n}%`, d: `${n} d`, $: `$${n}` }[unidad]
 }
 
 export function etiquetaGrupo(dim: DimensionReporte | undefined, valor: string): string {
@@ -41,7 +41,7 @@ const SLOTS = 8
 export function colorDe(dim: DimensionReporte | undefined, valor: string | null, orden: string[]): string {
   if (valor === null) return 'var(--series-1)'
   if (valor === 'Otros') return 'var(--series-otros)'
-  if (dim?.id === 'semaforo' && ESTADO[valor]) return ESTADO[valor]
+  if ((dim?.id === 'semaforo' || dim?.id === 'semaforo_costo') && ESTADO[valor]) return ESTADO[valor]
   const base = dim?.valores ?? orden
   const i = base.indexOf(valor)
   return i >= 0 && i < SLOTS ? `var(--series-${i + 1})` : 'var(--series-otros)'

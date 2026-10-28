@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { AlertOctagon, BarChart3, Boxes, Building2, FolderKanban, KanbanSquare, LayoutDashboard, LogOut, Menu, Moon, Settings, Sun, UserRound, Users, X } from 'lucide-react'
+import { AlertOctagon, BarChart3, Boxes, BriefcaseBusiness, FolderKanban, KanbanSquare, LayoutDashboard, LogOut, Menu, Moon, Settings, Sun, UserRound, Users, X } from 'lucide-react'
 import { useAuth, usePermisos } from '@/auth/AuthProvider'
 import { cn } from '@/lib/cn'
 import { IconButton } from '@/components/ui/Button'
@@ -14,11 +14,11 @@ const nav = [
   { to: '/tareas', label: 'Mis tareas', icon: KanbanSquare },
   { to: '/perfil', label: 'Mi perfil', icon: UserRound },
   { to: '/proyectos', label: 'Proyectos', icon: FolderKanban },
+  { to: '/portafolio', label: 'Portafolio', icon: BriefcaseBusiness },
   { to: '/bloqueos', label: 'Bloqueos', icon: AlertOctagon },
   { to: '/reportes', label: 'Reportes', icon: BarChart3, soloGestion: true },
-  { to: '/equipos-trabajo', label: 'Equipos de trabajo', icon: Boxes },
+  { to: '/equipos-trabajo', label: 'Líneas de negocio', icon: Boxes },
   { to: '/equipo', label: 'Equipo', icon: Users },
-  { to: '/organizacion', label: 'Organización', icon: Building2 },
   { to: '/configuracion', label: 'Configuración', icon: Settings, soloGestion: true },
 ]
 

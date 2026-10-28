@@ -5,7 +5,7 @@ import { usePermisos } from '@/auth/AuthProvider'
 import { Badge } from '@/components/ui/Badge'
 import { Button, IconButton } from '@/components/ui/Button'
 import { EmptyState, ErrorState, FormError, Skeleton } from '@/components/ui/Feedback'
-import { Card, PageHeader } from '@/components/ui/Layout'
+import { Card } from '@/components/ui/Layout'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { AreaFormModal, EmpresaFormModal } from '@/features/organizacion/OrgModals'
@@ -14,7 +14,8 @@ import type { Empresa, EmpresasEliminadas } from '@/types/api'
 
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
-export default function Organizacion() {
+/** Empresas y áreas (sección de Configuración): la base para registrar proyectos, demanda y Product Owners. */
+export function CatalogoOrganizacion() {
   const empresas = useEmpresas()
   const areas = useAreas()
   const { esAdmin } = usePermisos()
@@ -42,11 +43,10 @@ export default function Organizacion() {
 
   return (
     <>
-      <PageHeader title="Organización" description="Empresas y áreas. Son la base para registrar personas y proyectos."
-        actions={<>
-          <Button icon={<Plus className="size-4" />} disabled={!empresas.data?.length} onClick={() => setNewArea({})}>Nueva área</Button>
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewEmpresa(true)}>Nueva empresa</Button>
-        </>} />
+      <div className="mb-4 flex flex-wrap justify-end gap-2">
+        <Button icon={<Plus className="size-4" />} disabled={!empresas.data?.length} onClick={() => setNewArea({})}>Nueva área</Button>
+        <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewEmpresa(true)}>Nueva empresa</Button>
+      </div>
 
       {empresas.isPending ? (
         <div className="grid gap-4 md:grid-cols-2"><Skeleton className="h-40" /><Skeleton className="h-40" /></div>

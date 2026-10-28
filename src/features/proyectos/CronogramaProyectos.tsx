@@ -165,7 +165,7 @@ export function CronogramaProyectos({ proyectos, departamento, lider }: {
                         {f.anidado && p.departamento ? p.departamento : p.nombre_proyecto}
                       </Link>
                       <p className="truncate text-xs text-muted">
-                        {lider(p.lider_id)} · {p.es_conjunto ? `Conjunto · ${f.subproyectos} departamentos` : cerrado(p) ? p.estado_proyecto : p.etapa_actual}
+                        {lider(p.lider_id)} · {p.es_conjunto ? `Conjunto · ${f.subproyectos} departamentos${!cerrado(p) && p.etapa_actual ? ` · ${p.etapa_actual}` : ''}` : cerrado(p) ? p.estado_proyecto : p.etapa_actual}
                       </p>
                     </div>
                     {retraso > 0 && <AlertTriangle className="size-4 shrink-0 text-red-500" aria-label={`${retraso} días de retraso`} />}

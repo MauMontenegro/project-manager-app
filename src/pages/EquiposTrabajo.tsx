@@ -18,17 +18,17 @@ export default function EquiposTrabajo() {
 
   return (
     <>
-      <PageHeader title="Equipos de trabajo"
-        description="Agrupan a personas de cualquier departamento y los proyectos de una línea de negocio. Elige uno en la barra lateral para filtrar toda la app."
-        actions={gestionaEquipo && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreando(true)}>Nuevo equipo</Button>} />
+      <PageHeader title="Líneas de negocio"
+        description="Agrupan a personas de cualquier departamento y los proyectos de una línea de negocio. Elige una en la barra lateral para filtrar toda la app."
+        actions={gestionaEquipo && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreando(true)}>Nueva línea de negocio</Button>} />
 
       {q.isPending ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-48" />)}</div>
         : q.isError ? <Card><ErrorState error={q.error} onRetry={() => q.refetch()} /></Card>
         : q.data.length === 0 ? (
           <Card>
-            <EmptyState icon={<Boxes className="size-6" />} title="Aún no hay equipos de trabajo"
-              description="Crea uno por cada línea de negocio que atiende la DTI (p. ej. Servicios Corporativos, Combustibles) y asígnale personas y proyectos."
-              action={gestionaEquipo && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreando(true)}>Nuevo equipo</Button>} />
+            <EmptyState icon={<Boxes className="size-6" />} title="Aún no hay líneas de negocio"
+              description="Crea una por cada línea de negocio que atiende la DTI (p. ej. Servicios Corporativos, Combustibles) y asígnale personas y proyectos."
+              action={gestionaEquipo && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreando(true)}>Nueva línea de negocio</Button>} />
           </Card>
         ) : (
           <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -71,7 +71,7 @@ function TarjetaEquipo({ e }: { e: EquipoTrabajo }) {
           </dl>
           <Button size="sm" variant={activo ? 'primary' : 'secondary'} className="relative z-10" icon={activo ? <Check className="size-4" /> : undefined}
             onClick={() => elegir(activo ? null : e.id_equipo_trabajo)}>
-            {activo ? 'Filtrando la app por este equipo' : 'Filtrar la app por este equipo'}
+            {activo ? 'Filtrando la app por esta línea' : 'Filtrar la app por esta línea'}
           </Button>
         </div>
       </Card>

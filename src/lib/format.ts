@@ -24,6 +24,13 @@ export function formatNumber(value: string | number | null | undefined, digits =
   return num(value).toLocaleString('es-MX', { maximumFractionDigits: digits, minimumFractionDigits: 0 })
 }
 
+const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 })
+
+/** Pesos sin centavos; `—` si el monto no se puede ver (p. ej. sin permiso de costos). */
+export function formatMoney(value: string | number | null | undefined): string {
+  return value == null ? '—' : moneda.format(num(value))
+}
+
 export function formatHours(value: string | number | null | undefined): string {
   return `${formatNumber(value, 1)} h`
 }

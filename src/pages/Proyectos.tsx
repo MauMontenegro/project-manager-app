@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { CalendarDays, ChevronRight, FolderKanban, GanttChart, List, Plus, Trash2, X } from 'lucide-react'
-import { useDeleteProyectos, useEmpresas, useEquiposTrabajo, useEtiquetas, usePlantillaEtapas, useProyectos, useUsuarios } from '@/api/hooks'
+import { useDeleteProyectos, useEmpresas, useEquiposTrabajo, useEtiquetas, usePlantillasProyecto, useProyectos, useUsuarios } from '@/api/hooks'
 import { AvisoEquipoTrabajo, useEquipoTrabajoActivo } from '@/features/equipos-trabajo/EquipoTrabajoActivo'
 import { useUsuarioMap } from '@/api/lookups'
 import { useAuth, usePermisos } from '@/auth/AuthProvider'
@@ -18,10 +18,10 @@ import { cn } from '@/lib/cn'
 import { formatDate, num } from '@/lib/format'
 import { CalendarioProyectos } from '@/features/proyectos/CalendarioProyectos'
 import { CronogramaProyectos } from '@/features/proyectos/CronogramaProyectos'
-import { ConjuntoBadge, DepartamentoBadge, EtiquetasList, FiltroEtiquetas } from '@/features/proyectos/Etiquetas'
+import { ConjuntoBadge, DepartamentoBadge, EtiquetasDropdown, FiltroEtiquetas } from '@/features/proyectos/Etiquetas'
 import { ProyectoFormModal } from '@/features/proyectos/ProyectoFormModal'
 import {
-  DEPARTAMENTOS_PROYECTO, ESTADOS_PROYECTO, SEMAFOROS, esDepartamentoProyecto, type DepartamentoProyecto,
+  DEPARTAMENTOS_PROYECTO, ESTADOS_FINALES, ESTADOS_PROYECTO, SEMAFOROS, esDepartamentoProyecto, type DepartamentoProyecto,
   type EstadoProyecto, type Proyecto, type ProyectoBase, type ProyectosFiltro, type Semaforo,
 } from '@/types/api'
 
@@ -221,8 +221,11 @@ export default function Proyectos() {
                           checked={todos} onChange={() => setSeleccion(todos ? new Set() : new Set(items.map((p) => p.id_proyecto)))} />
                       </Th>
                     )}
-                    <Th>Proyecto</Th>{!departamento && <Th>Departamento</Th>}<Th>Líder</Th><Th>Etapa</Th>
-                    <Th className="min-w-32">Avance</Th><Th>Estatus</Th><Th>Semáforo</Th><Th>Fecha comprometida</Th>
+                    <Th>Proyecto</Th>{!departamento && <Th>Departamento</Th>}<Th>Etiquetas</Th><Th>Líder</Th><Th>Etapa</Th>
+                    <Th className="min-w-32">Avance</Th><Th>Estatus</Th><Th>Plazo</Th><Th>Costo</Th>
+                    <Th><span title="Cuándo terminaba la última tarea en la primera versión del plan (al fijar la línea base)">Plan inicial</span></Th>
+                    <Th><span title="Cuándo terminará con los atrasos, bloqueos y dependencias de hoy (o cuándo cerró)">Fin actual</span></Th>
+                    <Th><span title="Días hábiles del fin actual contra el plan inicial">Desfase</span></Th>
                   </tr>
                 </thead>
                 <tbody className={q.isPlaceholderData ? 'opacity-60 transition-opacity' : ''}>
@@ -287,16 +290,18 @@ type Seleccionable = {
   padreSeleccionado: (p: ProyectoBase) => boolean
 }
 
-/** Nombres de etapa para el filtro: los de la plantilla del departamento o, en "Todos", los de los tres. */
+/** Nombres de etapa para el filtro: los de todas las plantillas del departamento o, en "Todos", los de los tres y los de
+ * las plantillas generales (proyectos conjuntos). */
 function useNombresEtapa(departamento: DepartamentoProyecto | undefined) {
-  const infra = usePlantillaEtapas(DEPARTAMENTOS_PROYECTO[0])
-  const procesos = usePlantillaEtapas(DEPARTAMENTOS_PROYECTO[1])
-  const desarrollo = usePlantillaEtapas(DEPARTAMENTOS_PROYECTO[2])
+  const infra = usePlantillasProyecto(DEPARTAMENTOS_PROYECTO[0])
+  const procesos = usePlantillasProyecto(DEPARTAMENTOS_PROYECTO[1])
+  const desarrollo = usePlantillasProyecto(DEPARTAMENTOS_PROYECTO[2])
+  const general = usePlantillasProyecto('General')
   return useMemo(() => {
     const listas = [infra.data, procesos.data, desarrollo.data]
-    const elegidas = departamento ? [listas[DEPARTAMENTOS_PROYECTO.indexOf(departamento)]] : listas
-    return [...new Set(elegidas.flatMap((l) => l?.map((e) => e.nombre) ?? []))]
-  }, [departamento, infra.data, procesos.data, desarrollo.data])
+    const elegidas = departamento ? [listas[DEPARTAMENTOS_PROYECTO.indexOf(departamento)]] : [general.data, ...listas]
+    return [...new Set(elegidas.flatMap((l) => l?.flatMap((p) => p.etapas.map((e) => e.nombre)) ?? []))]
+  }, [departamento, infra.data, procesos.data, desarrollo.data, general.data])
 }
 
 /** Un proyecto de primer nivel; los conjuntos se despliegan con sus subproyectos. En el espacio de un
@@ -363,14 +368,13 @@ function Fila({ p, departamento, lider, expandir, anidado, atenuado, seleccionab
                 {anidado && p.departamento ? p.departamento : p.nombre_proyecto}
               </Link>
               {p.es_conjunto && <ConjuntoBadge />}
-              {equipo && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-px text-[11px] text-muted" title="Equipo de trabajo">
-                  <span className="size-2 rounded-full" style={{ background: equipo.color }} aria-hidden />{equipo.nombre}
-                </span>
-              )}
             </div>
-            {!anidado && <p className="mt-0.5 line-clamp-1 text-xs text-muted">{p.objetivo}</p>}
-            <EtiquetasList etiquetas={p.etiquetas} className="mt-1.5" />
+            {equipo && !anidado && (
+              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted" title="Línea de negocio">
+                <span className="size-2 shrink-0 rounded-full" style={{ background: equipo.color }} aria-hidden />
+                <span className="truncate">{equipo.nombre}</span>
+              </p>
+            )}
           </div>
         </div>
       </Td>
@@ -380,9 +384,10 @@ function Fila({ p, departamento, lider, expandir, anidado, atenuado, seleccionab
             : anidado ? null : <DepartamentoBadge value={p.departamento} />}
         </Td>
       )}
+      <Td><EtiquetasDropdown etiquetas={p.etiquetas} /></Td>
       <Td className="whitespace-nowrap">{lider(p.lider_id)}</Td>
       <Td className="whitespace-nowrap text-muted">
-        {p.es_conjunto ? `${subs.length} departamentos` : p.etapa_actual}
+        {p.etapa_actual ?? (p.es_conjunto ? `${subs.length} departamentos` : null)}
       </Td>
       <Td>
         <div className="flex items-center gap-2">
@@ -392,7 +397,39 @@ function Fila({ p, departamento, lider, expandir, anidado, atenuado, seleccionab
       </Td>
       <Td><EstadoBadge value={p.estado_proyecto} /></Td>
       <Td><span title={p.semaforo_motivo ?? undefined}><SemaforoBadge value={p.semaforo} /></span></Td>
-      <Td className="whitespace-nowrap text-muted">{formatDate(p.fecha_comprometida)}</Td>
+      <Td>{p.semaforo_costo ? <span title={p.semaforo_costo_motivo ?? undefined}><SemaforoBadge value={p.semaforo_costo} /></span> : <span className="text-xs text-muted" title={p.semaforo_costo_motivo ?? undefined}>—</span>}</Td>
+      <Td className="whitespace-nowrap">
+        {p.fecha_plan_inicial ? <>
+          <span className={p.plan_fijado ? 'text-fg' : 'text-muted italic'}>{formatDate(p.fecha_plan_inicial)}</span>
+          {!p.plan_fijado && (
+            <span className="block text-xs text-muted" title="Fija la línea base en «Plan y cambios» cuando el plan esté completo: mientras tanto esta fecha se mueve con las tareas">
+              plan sin fijar
+            </span>
+          )}
+        </> : <span className="text-xs text-muted">Sin tareas</span>}
+      </Td>
+      <Td className="whitespace-nowrap">
+        {p.fecha_fin_esperada ? formatDate(p.fecha_fin_esperada) : <span className="text-xs text-muted">—</span>}
+        {ESTADOS_FINALES.includes(p.estado_proyecto) && p.fecha_fin_esperada && <span className="block text-xs text-muted">cerrado</span>}
+      </Td>
+      <Td className="whitespace-nowrap"><Desfase p={p} /></Td>
     </tr>
+  )
+}
+
+/** Días de atraso (+) o de ventaja (−) contra el plan inicial; aparte, cuántos de ellos ya se aprobaron con cambios. */
+function Desfase({ p }: { p: ProyectoBase }) {
+  const d = p.desfase_dias
+  if (d == null) return <span className="text-xs text-muted">—</span>
+  const aprobados = Math.min(p.desfase_aprobado_dias ?? 0, Math.max(d, 0))
+  const dias = (n: number) => `${Math.abs(n)} ${Math.abs(n) === 1 ? 'día' : 'días'}`
+  return (
+    <span className="text-sm tabular-nums"
+      title={`Plan inicial ${formatDate(p.fecha_plan_inicial)} · fin actual ${formatDate(p.fecha_fin_esperada)}${aprobados ? ` · ${dias(aprobados)} aceptados con cambios aprobados` : ''}`}>
+      <span className={cn('font-medium', d > 10 ? 'text-danger' : d > 0 ? 'text-warn' : 'text-ok')}>
+        {d === 0 ? 'A tiempo' : d > 0 ? `${dias(d)} tarde` : `${dias(d)} de ventaja`}
+      </span>
+      {aprobados > 0 && <span className="block text-xs text-muted">{dias(aprobados)} {aprobados === 1 ? 'aprobado' : 'aprobados'}</span>}
+    </span>
   )
 }

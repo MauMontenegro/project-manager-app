@@ -8,6 +8,7 @@ const Dashboard = lazy(() => import('@/pages/Dashboard'))
 const Proyectos = lazy(() => import('@/pages/Proyectos'))
 const ProyectoDetalle = lazy(() => import('@/pages/ProyectoDetalle'))
 const Bloqueos = lazy(() => import('@/pages/Bloqueos'))
+const Portafolio = lazy(() => import('@/pages/Portafolio'))
 const Reportes = lazy(() => import('@/pages/Reportes'))
 const EquiposTrabajo = lazy(() => import('@/pages/EquiposTrabajo'))
 const EquipoTrabajoDetalle = lazy(() => import('@/pages/EquipoTrabajoDetalle'))
@@ -17,7 +18,6 @@ const Equipo = lazy(() => import('@/pages/Equipo'))
 const PersonaDetalle = lazy(() => import('@/pages/PersonaDetalle'))
 const Login = lazy(() => import('@/pages/Login'))
 const CambiarPasswordTemporal = lazy(() => import('@/pages/Login').then((m) => ({ default: m.CambiarPasswordTemporal })))
-const Organizacion = lazy(() => import('@/pages/Organizacion'))
 const Configuracion = lazy(() => import('@/pages/Configuracion'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
 
@@ -37,12 +37,15 @@ export default function App() {
           <Route path="operacion" element={<RedirigirOperacion />} />
           <Route path="perfil" element={<MiPerfil />} />
           <Route path="bloqueos" element={<Bloqueos />} />
+          <Route path="portafolio" element={<Portafolio />} />
           <Route path="reportes" element={<Reportes />} />
           <Route path="equipos-trabajo" element={<EquiposTrabajo />} />
           <Route path="equipos-trabajo/:id" element={<EquipoTrabajoDetalle />} />
           <Route path="equipo" element={<Equipo />} />
           <Route path="equipo/:id" element={<PersonaDetalle />} />
-          <Route path="organizacion" element={<Organizacion />} />
+          {/* Los catálogos viven en Configuración; las rutas anteriores siguen funcionando. */}
+          <Route path="organizacion" element={<Navigate to="/configuracion?seccion=organizacion" replace />} />
+          <Route path="proveedores" element={<Navigate to="/configuracion?seccion=proveedores" replace />} />
           <Route path="configuracion" element={<Configuracion />} />
           <Route path="*" element={<NotFound />} />
         </Route>

@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useFieldArray, useForm, type UseFormReturn } from 'react-hook-form'
 import { Check, Layers, Plus, Trash2 } from 'lucide-react'
 import {
-  useAreas, useCreateProyecto, useEmpresas, useEtiquetas, useHorasLaborales, usePlantillaEtapas, useUpdateProyecto,
+  useAreas, useCreateProyecto, useEmpresas, useEtiquetas, useHorasLaborales, usePlantillasProyecto, useUpdateProyecto,
   useUsuarios, useEquiposTrabajo } from '@/api/hooks'
 import { useAuth, usePermisos } from '@/auth/AuthProvider'
 import { Button } from '@/components/ui/Button'
@@ -13,8 +13,8 @@ import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/cn'
 import { emptyToNull, formatHours, num } from '@/lib/format'
 import {
-  DEPARTAMENTOS_PROYECTO, NIVELES_IMPACTO, type DepartamentoProyecto, type Empresa, type NivelImpacto,
-  type ProyectoDetalle, type Usuario,
+  DEPARTAMENTOS_PROYECTO, NIVELES_IMPACTO, type AmbitoPlantilla, type DepartamentoProyecto, type Empresa, type NivelImpacto,
+  type ProyectoDetalle, type Solicitud, type Usuario,
 } from '@/types/api'
 import { EtiquetasSelector } from './Etiquetas'
 import { NuevaEtiqueta } from './NuevaEtiqueta'
@@ -37,6 +37,9 @@ interface FormValues {
   deptos: DepartamentoProyecto[]
   /** Al crear un conjunto: líder del subproyecto de cada departamento. */
   lideres: Partial<Record<DepartamentoProyecto, string>>
+  /** Plantilla de fases elegida por departamento (id); por omisión, la base. */
+  /** Plantilla elegida por departamento y, en un conjunto, la del proyecto general («General»). */
+  plantillas: Partial<Record<AmbitoPlantilla, string>>
   /** Al editar un proyecto normal: su departamento. */
   departamento: DepartamentoProyecto | ''
   etiquetas: number[]
@@ -62,8 +65,10 @@ const notBlank = (v: string) => v.trim() !== '' || required
 
 /** Crea un proyecto o, si recibe `proyecto`, edita sus campos editables. Al crear, el tipo sale de los
  * departamentos elegidos: con uno es un proyecto del departamento; con varios, un proyecto conjunto. */
-export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajoInicial, onClose, onSaved }: {
+export function ProyectoFormModal({ proyecto, solicitud, departamentoInicial, equipoTrabajoInicial, onClose, onSaved }: {
   proyecto?: ProyectoDetalle
+  /** Al crear: la solicitud de demanda de la que nace (precarga sus datos y la pasa a «En Ejecución»). */
+  solicitud?: Solicitud
   /** Al crear: el departamento preseleccionado (el espacio desde el que se crea). */
   departamentoInicial?: DepartamentoProyecto
   /** Al crear: el equipo de trabajo preseleccionado (el activo en la barra lateral). */
@@ -94,13 +99,14 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
   const permitidos = DEPARTAMENTOS_PROYECTO.filter((d) => d === proyecto?.departamento
     || (proyecto ? permisos.gestionaDepartamentoProyecto(d) : permisos.creaProyectosEn(d)))
   const esSubproyecto = !!proyecto?.id_proyecto_padre
-  const inicial = departamentoInicial && permitidos.includes(departamentoInicial) ? departamentoInicial : permitidos[0]
+  const sugerido = departamentoInicial ?? solicitud?.departamento ?? undefined
+  const inicial = sugerido && permitidos.includes(sugerido) ? sugerido : permitidos[0]
 
   const form = useForm<FormValues>({
     defaultValues: {
-      nombre_proyecto: proyecto?.nombre_proyecto ?? '',
+      nombre_proyecto: proyecto?.nombre_proyecto ?? solicitud?.titulo ?? '',
       objetivo: proyecto?.objetivo ?? '',
-      problema_oportunidad: proyecto?.problema_oportunidad ?? '',
+      problema_oportunidad: proyecto?.problema_oportunidad ?? solicitud?.descripcion_necesidad ?? '',
       alcance: proyecto?.alcance ?? '',
       fuera_de_alcance: proyecto?.fuera_de_alcance ?? '',
       // Quien crea lidera por defecto.
@@ -115,9 +121,10 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
         id_area: e.id_area === null ? '' : String(e.id_area),
         nivel_impacto: e.nivel_impacto,
         notas_impacto: e.notas_impacto ?? '',
-      })) ?? [],
+      })) ?? (solicitud ? [{ id_empresa: String(solicitud.id_empresa), id_area: String(solicitud.id_area), nivel_impacto: 'Medio', notas_impacto: '' }] : []),
       deptos: inicial ? [inicial] : [],
       lideres: {},
+      plantillas: {},
       departamento: proyecto?.departamento ?? '',
       etiquetas: proyecto?.etiquetas.map((e) => e.id_etiqueta) ?? [],
       id_equipo_trabajo: String(proyecto ? proyecto.id_equipo_trabajo ?? '' : equipoTrabajoInicial ?? ''),
@@ -156,7 +163,6 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
   const etiquetas = watch('etiquetas')
   // Etiquetas nuevas: solo en los departamentos del proyecto que gestiona quien captura.
   const puedeCrearEn = DEPARTAMENTOS_PROYECTO.filter((d) => departamentosEtiquetas.includes(d) && permisos.gestionaDepartamentoProyecto(d))
-  const plantilla = usePlantillaEtapas(!editing && deptos.length === 1 ? deptos[0] : null)
 
   const inicio = watch('fecha_inicio')
   const fin = watch('fecha_comprometida') || watch('fecha_tentativa')
@@ -164,7 +170,7 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
   const calculo = useHorasLaborales(inicio || null, fin || null)
   const enTareas = editing ? num(proyecto!.horas_en_tareas) : 0
   const antesDelInicio = (v: string) => !v || !inicio || v >= inicio || 'No puede ser anterior al inicio'
-  const { fields, append, remove } = useFieldArray({ control, name: 'empresas' })
+  const { fields, append, insert, remove } = useFieldArray({ control, name: 'empresas' })
 
   // Un proyecto de un solo departamento lo crea su Gerente (o el Administrador); un conjunto, cualquier Gerente.
   // Un Líder solo crea proyectos de su departamento (no conjuntos).
@@ -209,10 +215,12 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
       product_owner_nombre: v.po_tipo === 'externo' ? v.po_nombre.trim() : null,
       product_owner_correo: v.po_tipo === 'externo' ? emptyToNull(v.po_correo.trim()) : null,
       product_owner_id_area: v.po_tipo === 'externo' && v.po_id_area ? Number(v.po_id_area) : null,
+      ...(solicitud && !editing && { id_solicitud: solicitud.id_solicitud }),
     }
-    const ids = v.empresas.map((e) => e.id_empresa)
-    const dup = ids.findIndex((id, i) => ids.indexOf(id) !== i)
-    if (dup >= 0) return setError(`empresas.${dup}.id_empresa`, { message: 'Empresa repetida' })
+    // Una empresa puede repetirse con otra área; la misma empresa + área no.
+    const pares = v.empresas.map((e) => `${e.id_empresa}-${e.id_area}`)
+    const dup = pares.findIndex((par, i) => pares.indexOf(par) !== i)
+    if (dup >= 0) return setError(`empresas.${dup}.id_area`, { message: 'Esta área ya está en la lista' })
     const empresas_impactadas = v.empresas.map((e) => ({
       id_empresa: Number(e.id_empresa),
       id_area: Number(e.id_area),
@@ -237,10 +245,12 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
       const { horas_presupuestadas: _, ...resto } = base
       return create.mutate({
         ...resto, empresas_impactadas, es_conjunto: true,
-        subproyectos: v.deptos.map((d) => ({ departamento: d, lider_id: Number(v.lideres[d]) })),
+        id_plantilla: v.plantillas.General ? Number(v.plantillas.General) : null,
+        subproyectos: v.deptos.map((d) => ({ departamento: d, lider_id: Number(v.lideres[d]), id_plantilla: v.plantillas[d] ? Number(v.plantillas[d]) : null })),
       }, { onSuccess: done })
     }
-    create.mutate({ ...base, empresas_impactadas, departamento: v.deptos[0] }, { onSuccess: done })
+    const id_plantilla = v.plantillas[v.deptos[0]] ? Number(v.plantillas[v.deptos[0]]) : null
+    create.mutate({ ...base, empresas_impactadas, departamento: v.deptos[0], id_plantilla }, { onSuccess: done })
   }
 
   const descripcion = editing
@@ -282,28 +292,36 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
           ) : (
             <SelectorDepartamentos value={deptos} onToggle={alternarDepto} error={errorDeptos}
               resumen={deptos.length === 1
-                ? plantilla.data && `Proyecto de ${deptos[0]}: iniciará en “${plantilla.data[0]?.nombre}” con sus ${plantilla.data.length} etapas.`
-                : deptos.length > 1 && `Proyecto conjunto: se creará un subproyecto por departamento, cada uno con sus propias etapas y equipo.`} />
+                ? `Proyecto de ${deptos[0]}: sus fases salen de la plantilla que elijas abajo.`
+                : deptos.length > 1 && `Proyecto conjunto: se creará un subproyecto por departamento, cada uno con su plantilla de fases, su líder y su equipo.`} />
           )}
 
           {conjunto && !editing ? (
             <div className="space-y-3 rounded-lg border border-border bg-surface-2/40 p-4">
-              <SelectField label="Coordinador del conjunto" required error={errors.lider_id?.message}
-                hint="Da seguimiento al proyecto completo y puede editarlo." {...register('lider_id', { required })}>
-                <option value="">Selecciona…</option>
-                <OpcionesLider usuarios={lideres} />
-              </SelectField>
               <div className="grid gap-3 sm:grid-cols-2">
+                <SelectField label="Coordinador del conjunto" required error={errors.lider_id?.message}
+                  hint="Da seguimiento al proyecto completo, avanza su etapa y puede editarlo." {...register('lider_id', { required })}>
+                  <option value="">Selecciona…</option>
+                  <OpcionesLider usuarios={lideres} />
+                </SelectField>
+                <SelectorPlantilla form={form} departamento="General" etiqueta="Plantilla del proyecto general" />
+              </div>
+              <div className="space-y-3">
                 {deptos.map((d) => (
-                  <SelectField key={`${d}-${personas.isSuccess}`} label={`Líder en ${d}`} required error={errors.lideres?.[d]?.message}
-                    {...register(`lideres.${d}`, { validate: (v) => !getValues('deptos').includes(d) || !!v || required })}>
-                    <option value="">Selecciona…</option>
-                    <OpcionesLider usuarios={lideres} primero={d} />
-                  </SelectField>
+                  <div key={d} className="grid gap-3 sm:grid-cols-2">
+                    <SelectField key={`${d}-${personas.isSuccess}`} label={`Líder en ${d}`} required error={errors.lideres?.[d]?.message}
+                      {...register(`lideres.${d}`, { validate: (v) => !getValues('deptos').includes(d) || !!v || required })}>
+                      <option value="">Selecciona…</option>
+                      <OpcionesLider usuarios={lideres} primero={d} />
+                    </SelectField>
+                    <SelectorPlantilla form={form} departamento={d} etiqueta={`Plantilla de ${d}`} />
+                  </div>
                 ))}
               </div>
             </div>
           ) : (
+            <>
+            {!editing && deptos.length === 1 && <SelectorPlantilla form={form} departamento={deptos[0]} etiqueta="Plantilla de fases" />}
             <SelectField key={`lider-${personas.isSuccess}`} label={conjunto ? 'Coordinador del conjunto' : 'Líder'} required
               error={errors.lider_id?.message}
               hint={conjunto ? 'Cada subproyecto tiene su propio líder.' : personas.data && lideres.length === 0 ? 'No hay personas activas en el Equipo.' : undefined}
@@ -311,6 +329,7 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
               <option value="">Selecciona un líder…</option>
               <OpcionesLider usuarios={lideres} primero={editing ? proyecto!.departamento ?? undefined : deptos[0]} />
             </SelectField>
+            </>
           )}
 
           <ProductOwnerFields form={form} personas={lideres} empresas={empresas.data ?? []} conjunto={conjunto && !editing} />
@@ -318,14 +337,14 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
           {esSubproyecto ? (
             proyecto!.id_equipo_trabajo != null && (
               <p className="text-sm text-muted">
-                Equipo de trabajo: <span className="font-medium text-fg">{equiposTrabajo.data?.find((e) => e.id_equipo_trabajo === proyecto!.id_equipo_trabajo)?.nombre ?? '—'}</span> (el de su conjunto).
+                Línea de negocio: <span className="font-medium text-fg">{equiposTrabajo.data?.find((e) => e.id_equipo_trabajo === proyecto!.id_equipo_trabajo)?.nombre ?? '—'}</span> (la de su conjunto).
               </p>
             )
           ) : (
-            <SelectField key={`et-${equiposTrabajo.data?.length}`} label={<>Equipo de trabajo <Opcional /></>}
-              hint={conjunto ? 'Sus subproyectos lo heredan.' : 'Línea de negocio a la que atiende (p. ej. Servicios Corporativos).'}
+            <SelectField key={`et-${equiposTrabajo.data?.length}`} label={<>Línea de negocio <Opcional /></>}
+              hint={conjunto ? 'Sus subproyectos la heredan.' : 'Línea de negocio a la que atiende (p. ej. Servicios Corporativos).'}
               {...register('id_equipo_trabajo')}>
-              <option value="">Sin equipo de trabajo</option>
+              <option value="">Sin línea de negocio</option>
               {equiposTrabajo.data?.map((e) => <option key={e.id_equipo_trabajo} value={e.id_equipo_trabajo}>{e.nombre}</option>)}
             </SelectField>
           )}
@@ -405,9 +424,12 @@ export function ProyectoFormModal({ proyecto, departamentoInicial, equipoTrabajo
         <Seccion titulo="Empresas impactadas" opcional
           accion={<Button size="sm" icon={<Plus className="size-4" />} disabled={!empresas.data?.length}
             onClick={() => append({ id_empresa: '', id_area: '', nivel_impacto: 'Medio', notas_impacto: '' })}>Agregar empresa</Button>}>
-          {fields.length === 0 && <p className="text-sm text-muted">Agrega las empresas y áreas que se verán afectadas por el proyecto.</p>}
+          {fields.length === 0 && <p className="text-sm text-muted">Agrega las empresas y áreas que se verán afectadas por el proyecto; una empresa puede tener varias áreas.</p>}
           {fields.map((f, i) => (
-            <EmpresaImpactadaRow key={f.id} form={form} index={i} empresas={empresas.data ?? []} onRemove={() => remove(i)} />
+            <EmpresaImpactadaRow key={f.id} form={form} index={i} empresas={empresas.data ?? []} onRemove={() => remove(i)}
+              onOtraArea={() => insert(i + 1, {
+                id_empresa: getValues(`empresas.${i}.id_empresa`), id_area: '', nivel_impacto: 'Medio', notas_impacto: '',
+              })} />
           ))}
         </Seccion>
 
@@ -546,9 +568,9 @@ function ProductOwnerFields({ form, personas, empresas, conjunto }: {
   )
 }
 
-/** Una empresa impactada: el área se elige entre las de la empresa seleccionada. */
-function EmpresaImpactadaRow({ form, index: i, empresas, onRemove }: {
-  form: UseFormReturn<FormValues>; index: number; empresas: Empresa[]; onRemove: () => void
+/** Un área impactada de una empresa: el área se elige entre las de la empresa seleccionada. */
+function EmpresaImpactadaRow({ form, index: i, empresas, onRemove, onOtraArea }: {
+  form: UseFormReturn<FormValues>; index: number; empresas: Empresa[]; onRemove: () => void; onOtraArea: () => void
 }) {
   const { register, watch, setValue, formState: { errors } } = form
   const idEmpresa = watch(`empresas.${i}.id_empresa`)
@@ -576,9 +598,33 @@ function EmpresaImpactadaRow({ form, index: i, empresas, onRemove }: {
         {NIVELES_IMPACTO.map((n) => <option key={n}>{n}</option>)}
       </SelectField>
       <div className="flex items-end">
-        <Button variant="ghost" aria-label="Quitar empresa" onClick={onRemove}><Trash2 className="size-4" /></Button>
+        <Button variant="ghost" aria-label="Quitar área" onClick={onRemove}><Trash2 className="size-4" /></Button>
       </div>
       <TextField fieldClassName="sm:col-span-4" label="Notas de impacto" {...register(`empresas.${i}.notas_impacto`)} />
+      {opciones.length > 1 && (
+        <div className="sm:col-span-4">
+          <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={onOtraArea}>Otra área de esta empresa</Button>
+        </div>
+      )}
     </div>
+  )
+}
+
+/** Plantilla de fases para un departamento (o «General», la del proyecto conjunto): preselecciona la base y muestra sus fases. */
+function SelectorPlantilla({ form, departamento, etiqueta }: { form: UseFormReturn<FormValues>; departamento: AmbitoPlantilla; etiqueta: string }) {
+  const q = usePlantillasProyecto(departamento)
+  const { register, watch, setValue } = form
+  const valor = watch(`plantillas.${departamento}`)
+  useEffect(() => {
+    const base = q.data?.find((p) => p.es_base)
+    if (!valor && base) setValue(`plantillas.${departamento}`, String(base.id_plantilla_proyecto))
+  }, [q.data, valor, departamento, setValue])
+  const elegida = q.data?.find((p) => String(p.id_plantilla_proyecto) === valor)
+  return (
+    <SelectField key={`pl-${departamento}-${q.isSuccess}`} label={etiqueta} disabled={!q.data}
+      hint={elegida ? `${elegida.etapas.length} fases: ${elegida.etapas.map((e) => e.nombre).join(' → ')}` : undefined}
+      {...register(`plantillas.${departamento}`)}>
+      {q.data?.map((p) => <option key={p.id_plantilla_proyecto} value={p.id_plantilla_proyecto}>{p.nombre}{p.es_base ? ' (base)' : ''}</option>)}
+    </SelectField>
   )
 }

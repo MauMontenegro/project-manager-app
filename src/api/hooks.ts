@@ -4,7 +4,7 @@ import type {
   Area, AreaCreate, Asignacion, ConfiguracionGuardada, EventoTarea, Involucrado, Notificaciones, ConfiguracionLaboral, HorasLaborales, AsignacionCreate, AsignacionPersona, Ausencia, AusenciaCreate, Bitacora, Bloqueo,
   BloqueoCreate, BloqueosFiltro, BloqueoUpdate, CapacidadFiltro, CapacidadPersona, Departamento, Empresa,
   EmpresaCreate, EmpresasEliminadas, CambioCiclo, DepartamentoProyecto, Etapa, EtapaUpdate, Etiqueta, EtiquetaIn,
-  PlantillaEtapa, PlantillaEtapaIn, SubproyectoIn, NivelSkill, Paginado, Proyecto, ProyectoCreate,
+  AmbitoPlantilla, PlantillaEtapaIn, PlantillaProyecto, SubproyectoIn, NivelSkill, Paginado, Proyecto, ProyectoCreate,
   ProyectoDetalle, ProyectosFiltro, ProyectoUpdate, Puesto, PuestoCreate, Sesion, SkillCatalogo, Tarea, TareaCreate,
   TareaUpdate, TipoRecurso,
   SkillAsignada, Usuario, UsuarioCreate, UsuarioUpdate,
@@ -12,6 +12,7 @@ import type {
   EquipoTrabajo, EquipoTrabajoIn,
   CanalChat, EnvioIn, EnvioReporte, ResultadoEnvio, EstadoCalendario, ReunionesMes,
   CostoProyecto, Hito, HitoCreate, HitoEstadoIn, HitoUpdate,
+  ContratoIn, ContratoProveedor, ContratoProyecto, ContratoUpdate, PagoIn, PagoUpdate, Proveedor, ProveedorIn, ProveedorUpdate,
   CatalogoReporte, ConsultaReporte, ResultadoReporte, DashboardsReporte, DashboardReporte, DashboardIn, DashboardUpdate,
 } from '@/types/api'
 
@@ -34,6 +35,9 @@ export const keys = {
   /** Bajo 'proyectos': se recalcula con cualquier cambio de tareas o del proyecto. */
   costo: (id: number) => ['proyectos', 'costo', id] as const,
   hitos: (id: number) => ['hitos', id] as const,
+  proveedores: (f: object) => ['proveedores', f] as const,
+  contratosProyecto: (id: number) => ['contratos', 'proyecto', id] as const,
+  contratosProveedor: (id: number) => ['contratos', 'proveedor', id] as const,
   bloqueos: (f: object) => ['bloqueos', f] as const,
   tareasProyecto: (id: number) => ['tareas', 'proyecto', id] as const,
   tareasPersona: (id_usuario?: number) => ['tareas', 'persona', id_usuario ?? 'yo'] as const,
@@ -42,7 +46,6 @@ export const keys = {
   actividadTarea: (id_tarea: number) => ['tareas', 'actividad', id_tarea] as const,
   notificaciones: ['notificaciones'] as const,
   horasLaborales: (desde: string, hasta: string) => ['configuracion', 'horas', desde, hasta] as const,
-  plantillaEtapas: (d: DepartamentoProyecto) => ['departamentos', d, 'etapas'] as const,
   etiquetas: (d?: DepartamentoProyecto) => ['etiquetas', d ?? 'todas'] as const,
   catalogoReportes: ['reportes', 'catalogo'] as const,
   dashboards: ['reportes', 'dashboards'] as const,
@@ -351,20 +354,44 @@ export function useQuitarSubproyecto(id: number) {
 // ---------- Departamentos: plantilla de etapas y etiquetas ----------
 const enc = encodeURIComponent
 
-export const usePlantillaEtapas = (d: DepartamentoProyecto | null | undefined) =>
+export const usePlantillasProyecto = (d: AmbitoPlantilla | null | undefined) =>
   useQuery({
-    queryKey: keys.plantillaEtapas(d!),
-    queryFn: () => http.get<PlantillaEtapa[]>(`/departamentos/${enc(d!)}/etapas`),
+    queryKey: ['departamentos', d, 'plantillas'],
+    queryFn: () => http.get<PlantillaProyecto[]>(`/departamentos/${enc(d!)}/plantillas`),
     enabled: !!d,
   })
 
-/** Reemplaza las etapas del departamento; solo afecta a los proyectos que se creen después. */
-export function useGuardarPlantillaEtapas(d: DepartamentoProyecto) {
+function useInvalidarPlantillas() {
   const qc = useQueryClient()
+  return () => qc.invalidateQueries({ queryKey: ['departamentos'] })
+}
+
+export function useCrearPlantilla(d: AmbitoPlantilla) {
+  const invalidar = useInvalidarPlantillas()
   return useMutation({
-    mutationFn: (etapas: PlantillaEtapaIn[]) => http.put<PlantillaEtapa[]>(`/departamentos/${enc(d)}/etapas`, { etapas }),
-    onSuccess: (data) => qc.setQueryData(keys.plantillaEtapas(d), data),
+    mutationFn: (body: { nombre: string; descripcion?: string | null; copiar_de?: number | null; etapas?: PlantillaEtapaIn[] }) =>
+      http.post<PlantillaProyecto>(`/departamentos/${enc(d)}/plantillas`, body),
+    onSuccess: invalidar,
   })
+}
+
+export function useActualizarPlantilla() {
+  const invalidar = useInvalidarPlantillas()
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: number; nombre?: string; descripcion?: string | null; etapas?: PlantillaEtapaIn[] }) =>
+      http.patch<PlantillaProyecto>(`/plantillas/${id}`, body),
+    onSuccess: invalidar,
+  })
+}
+
+export function useMarcarPlantillaBase() {
+  const invalidar = useInvalidarPlantillas()
+  return useMutation({ mutationFn: (id: number) => http.post<PlantillaProyecto[]>(`/plantillas/${id}/base`), onSuccess: invalidar })
+}
+
+export function useEliminarPlantilla() {
+  const invalidar = useInvalidarPlantillas()
+  return useMutation({ mutationFn: (id: number) => http.delete<void>(`/plantillas/${id}`), onSuccess: invalidar })
 }
 
 export const useEtiquetas = (d?: DepartamentoProyecto) =>
@@ -450,6 +477,89 @@ export const useCostoProyecto = (id_proyecto: number) =>
     enabled: id_proyecto > 0,
   })
 
+// ---------- Proveedores externos ----------
+export const useProveedores = (f: { activo?: boolean } = {}) =>
+  useQuery({ queryKey: keys.proveedores(f), queryFn: () => http.get<Proveedor[]>('/proveedores', f) })
+
+/** Los contratos cuelgan del catálogo (conteos), del costo ('proyectos') y de los recursos externos ('usuarios'). */
+function useInvalidarProveedores() {
+  const qc = useQueryClient()
+  return () => { for (const key of [['proveedores'], ['contratos'], ['proyectos'], ['usuarios']]) qc.invalidateQueries({ queryKey: key }) }
+}
+
+export function useCrearProveedor() {
+  const invalidar = useInvalidarProveedores()
+  return useMutation({ mutationFn: (body: ProveedorIn) => http.post<Proveedor>('/proveedores', body), onSuccess: invalidar })
+}
+
+export function useActualizarProveedor() {
+  const invalidar = useInvalidarProveedores()
+  return useMutation({
+    mutationFn: ({ id, ...body }: ProveedorUpdate & { id: number }) => http.patch<Proveedor>(`/proveedores/${id}`, body),
+    onSuccess: invalidar,
+  })
+}
+
+export function useEliminarProveedor() {
+  const invalidar = useInvalidarProveedores()
+  return useMutation({ mutationFn: (id: number) => http.delete(`/proveedores/${id}`), onSuccess: invalidar })
+}
+
+/** Contratos de un proveedor en los proyectos visibles. */
+export const useContratosProveedor = (id_proveedor: number, enabled = true) =>
+  useQuery({
+    queryKey: keys.contratosProveedor(id_proveedor),
+    queryFn: () => http.get<ContratoProyecto[]>(`/proveedores/${id_proveedor}/contratos`),
+    enabled: enabled && id_proveedor > 0,
+  })
+
+/** Desde un subproyecto, los de su conjunto. */
+export const useContratosProyecto = (id_proyecto: number) =>
+  useQuery({
+    queryKey: keys.contratosProyecto(id_proyecto),
+    queryFn: () => http.get<ContratoProveedor[]>(`/proyectos/${id_proyecto}/proveedores`),
+    enabled: id_proyecto > 0,
+  })
+
+export function useCrearContrato(id_proyecto: number) {
+  const invalidar = useInvalidarProveedores()
+  return useMutation({
+    mutationFn: (body: ContratoIn) => http.post<ContratoProveedor>(`/proyectos/${id_proyecto}/proveedores`, body),
+    onSuccess: invalidar,
+  })
+}
+
+export function useActualizarContrato(id_proyecto: number) {
+  const invalidar = useInvalidarProveedores()
+  return useMutation({
+    mutationFn: ({ id_contrato, ...body }: ContratoUpdate & { id_contrato: number }) =>
+      http.patch<ContratoProveedor>(`/proyectos/${id_proyecto}/proveedores/${id_contrato}`, body),
+    onSuccess: invalidar,
+  })
+}
+
+export function useEliminarContrato(id_proyecto: number) {
+  const invalidar = useInvalidarProveedores()
+  return useMutation({
+    mutationFn: (id_contrato: number) => http.delete(`/proyectos/${id_proyecto}/proveedores/${id_contrato}`),
+    onSuccess: invalidar,
+  })
+}
+
+/** Alta, edición (incluido registrar o deshacer el pago) y baja de pagos de un contrato. */
+export function usePagos(id_proyecto: number, id_contrato: number) {
+  const invalidar = useInvalidarProveedores()
+  const base = `/proyectos/${id_proyecto}/proveedores/${id_contrato}/pagos`
+  return {
+    crear: useMutation({ mutationFn: (body: PagoIn) => http.post<ContratoProveedor>(base, body), onSuccess: invalidar }),
+    actualizar: useMutation({
+      mutationFn: ({ id_pago, ...body }: PagoUpdate & { id_pago: number }) => http.patch<ContratoProveedor>(`${base}/${id_pago}`, body),
+      onSuccess: invalidar,
+    }),
+    eliminar: useMutation({ mutationFn: (id_pago: number) => http.delete<ContratoProveedor>(`${base}/${id_pago}`), onSuccess: invalidar }),
+  }
+}
+
 // ---------- Hitos y entregables ----------
 /** Un conjunto incluye los de sus subproyectos. */
 export const useHitos = (id_proyecto: number) =>
@@ -462,7 +572,8 @@ export const useHitos = (id_proyecto: number) =>
 /** Los hitos se ven también en las tareas (contador) y en la lista del conjunto. */
 function useInvalidarHitos() {
   const qc = useQueryClient()
-  return () => { for (const key of [['hitos'], ['tareas']]) qc.invalidateQueries({ queryKey: key }) }
+  // Aprobar un entregable puede liberar el pago de un proveedor.
+  return () => { for (const key of [['hitos'], ['tareas'], ['contratos']]) qc.invalidateQueries({ queryKey: key }) }
 }
 
 export function useCrearHito(id_proyecto: number) {
@@ -610,7 +721,8 @@ function useInvalidarTareas() {
   return () => {
     // Las tareas cuentan en la carga (capacidad) y en las horas en tareas de cada asignación.
     // Borrar una tarea borra sus hitos; el costo cuelga de 'proyectos'.
-    for (const key of [['tareas'], ['proyectos'], ['etapas'], ['asignaciones'], ['capacidad'], ['hitos']]) qc.invalidateQueries({ queryKey: key })
+    // El avance de un proveedor sale de sus tareas.
+    for (const key of [['tareas'], ['proyectos'], ['etapas'], ['asignaciones'], ['capacidad'], ['hitos'], ['contratos']]) qc.invalidateQueries({ queryKey: key })
   }
 }
 

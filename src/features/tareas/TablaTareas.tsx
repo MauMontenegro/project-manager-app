@@ -5,6 +5,7 @@ import {
 import { Link } from 'react-router-dom'
 import { useAsignaciones, useBloqueos, useCreateTarea, useDeleteTarea, useInvolucrados, useUpdateTarea } from '@/api/hooks'
 import { useUsuarioMap } from '@/api/lookups'
+import { ProveedorChip } from '@/features/proveedores/ProveedorChip'
 import { useAuth } from '@/auth/AuthProvider'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -525,7 +526,12 @@ function FilaTarea({
       <td className="border-b border-border/60 p-0">
         {conResponsable ? <CeldaMenu r={r} c={2} celda={celda} editable={editaTodo} etiqueta="Responsable" opciones={opcionesPersonas} actual={t.id_usuario}
           onElegir={onResponsable} buscar={personas.length > 6} ancho={260}
-          mostrar={<span className="flex max-w-56 min-w-0 items-center gap-2"><Avatar name={t.nombre_usuario} className="size-6 text-[10px]" /><span className="truncate text-[13px]">{t.nombre_usuario}</span></span>} />
+          mostrar={t.nombre_proveedor ? (
+            <span className="flex max-w-56 min-w-0 flex-col items-start" title={`La realiza ${t.nombre_proveedor}; supervisa ${t.nombre_usuario}`}>
+              <ProveedorChip nombre={t.nombre_proveedor} />
+              <span className="max-w-full truncate text-[11px] text-muted">supervisa {t.nombre_usuario}</span>
+            </span>
+          ) : <span className="flex max-w-56 min-w-0 items-center gap-2"><Avatar name={t.nombre_usuario} className="size-6 text-[10px]" /><span className="truncate text-[13px]">{t.nombre_usuario}</span></span>} />
           : <CeldaOrigen t={t} r={r} c={2} celda={celda} />}
       </td>
 
@@ -561,17 +567,20 @@ function FilaTarea({
 
       {/* Horas */}
       <td className="border-b border-border/60 p-0">
-        <CeldaTexto r={r} c={6} celda={celda} editable={editaTodo} tipo="number" valor={String(num(t.horas_asignadas))} etiqueta="Horas asignadas"
-          derecha onGuardar={(v) => onHoras('horas_asignadas', v)}
-          mostrar={num(t.horas_asignadas) === 0 ? null : <span className="text-[13px] tabular-nums">{formatHours(t.horas_asignadas)}</span>} />
+        {/* Las de un proveedor no llevan horas: se pagan por contrato. */}
+        <CeldaTexto r={r} c={6} celda={celda} editable={editaTodo && t.id_proveedor == null} tipo="number" valor={String(num(t.horas_asignadas))}
+          etiqueta="Horas asignadas" derecha onGuardar={(v) => onHoras('horas_asignadas', v)}
+          titulo={t.id_proveedor != null ? 'Tarea de proveedor: se paga por contrato, sin horas' : undefined}
+          mostrar={t.id_proveedor != null ? <span className="text-xs text-muted">Contrato</span>
+            : num(t.horas_asignadas) === 0 ? null : <span className="text-[13px] tabular-nums">{formatHours(t.horas_asignadas)}</span>} />
       </td>
       {conReales && <td className="border-b border-border/60 p-0">
-        <CeldaTexto r={r} c={7} celda={celda} editable={mueve && finalizada} tipo="number" valor={t.horas_reales == null ? '' : String(num(t.horas_reales))}
+        <CeldaTexto r={r} c={7} celda={celda} editable={mueve && finalizada && t.id_proveedor == null} tipo="number" valor={t.horas_reales == null ? '' : String(num(t.horas_reales))}
           etiqueta="Horas reales" derecha onGuardar={(v) => onHoras('horas_reales', v)}
           titulo={!finalizada ? 'Se registran al finalizar la tarea' : undefined}
           mostrar={t.horas_reales != null
             ? <span className={cn('text-[13px] tabular-nums', num(t.horas_reales) > num(t.horas_asignadas) && num(t.horas_asignadas) > 0 ? 'text-danger' : 'text-muted')}>{formatHours(t.horas_reales)}</span>
-            : finalizada && mueve ? <span className="text-xs font-medium text-brand">Registrar</span> : null} />
+            : finalizada && mueve && t.id_proveedor == null ? <span className="text-xs font-medium text-brand">Registrar</span> : null} />
       </td>}
     </tr>
   )

@@ -12,7 +12,9 @@ export function CambiarEstadoModal({ proyecto, onClose }: { proyecto: ProyectoDe
   const formId = useId()
   const toast = useToast()
   const mutation = useCambiarEstado(proyecto.id_proyecto)
-  // Las etapas (y los estatus que admite cada una) son las del proyecto, copiadas de su departamento.
+  // Las etapas (y los estatus que admite cada una) son las del proyecto, copiadas de su plantilla. En un conjunto
+  // solo se mueve la etapa: su estatus se consolida de los subproyectos.
+  const conjunto = proyecto.es_conjunto
   const etapas = useEtapas(proyecto.id_proyecto).data ?? []
   const actual = etapas.findIndex((e) => e.nombre_etapa === proyecto.etapa_actual)
 
@@ -34,17 +36,19 @@ export function CambiarEstadoModal({ proyecto, onClose }: { proyecto: ProyectoDe
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     mutation.mutate(
-      {
+      conjunto ? { etapa_actual: etapa } : {
         etapa_actual: etapa, estado_proyecto: estado,
         ...(completado && fecha ? { fecha_real_cierre: fecha } : {}),
       },
-      { onSuccess: () => { toast.success(`Proyecto en “${etapa}” · ${estado}`); onClose() } },
+      { onSuccess: () => { toast.success(conjunto ? `Proyecto en “${etapa}”` : `Proyecto en “${etapa}” · ${estado}`); onClose() } },
     )
   }
 
   return (
-    <Modal open onClose={onClose} title="Actualizar ciclo del proyecto"
-      description="El proyecto avanza solo al finalizar las tareas de su etapa. Úsalo para regresar a una etapa, avanzar sin tareas o cambiar el estatus."
+    <Modal open onClose={onClose} title={conjunto ? 'Cambiar etapa del proyecto general' : 'Actualizar ciclo del proyecto'}
+      description={conjunto
+        ? 'La etapa del proyecto general la avanzas tú: a la siguiente o de regreso a una anterior. Su estatus y su avance se consolidan de los subproyectos.'
+        : 'El proyecto avanza solo al finalizar las tareas de su etapa. Úsalo para regresar a una etapa, avanzar sin tareas o cambiar el estatus.'}
       footer={<>
         <Button onClick={onClose} disabled={mutation.isPending}>Cancelar</Button>
         <Button variant={estado === 'Cancelado' ? 'danger' : 'primary'} type="submit" form={formId} loading={mutation.isPending}>Guardar</Button>
@@ -58,15 +62,17 @@ export function CambiarEstadoModal({ proyecto, onClose }: { proyecto: ProyectoDe
             </option>
           ))}
         </SelectField>
-        <SelectField label="Estatus" required value={estado} onChange={(e) => setEstado(e.target.value as EstadoProyecto)}
-          hint={`Avance actual: ${Math.round(num(proyecto.porcentaje_avance))} %. Se recalcula con las tareas.`}>
-          {destino?.estados_permitidos.map((s) => <option key={s}>{s}</option>)}
-        </SelectField>
-        {completado && (
+        {!conjunto && (
+          <SelectField label="Estatus" required value={estado} onChange={(e) => setEstado(e.target.value as EstadoProyecto)}
+            hint={`Avance actual: ${Math.round(num(proyecto.porcentaje_avance))} %. Se recalcula con las tareas.`}>
+            {destino?.estados_permitidos.map((s) => <option key={s}>{s}</option>)}
+          </SelectField>
+        )}
+        {!conjunto && completado && (
           <TextField type="date" label="Fecha real de cierre" value={fecha} onChange={(e) => setFecha(e.target.value)}
             hint="Si la dejas vacía se usará la fecha de hoy." />
         )}
-        {ESTADOS_FINALES.includes(estado) && (
+        {!conjunto && ESTADOS_FINALES.includes(estado) && (
           <p className="text-sm text-muted"><strong className="text-fg">Esta acción es definitiva:</strong> un proyecto “{estado}” ya no admite cambios de ciclo ni nuevas asignaciones.</p>
         )}
         <FormError error={mutation.error} />

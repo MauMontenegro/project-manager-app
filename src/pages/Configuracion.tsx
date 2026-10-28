@@ -11,22 +11,30 @@ import { Tabs } from '@/components/ui/Tabs'
 import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/cn'
 import { formatDate, num, todayISO } from '@/lib/format'
-import { ConfiguracionDepartamento } from '@/features/configuracion/ConfiguracionDepartamento'
+import { CatalogoOrganizacion } from '@/features/configuracion/CatalogoOrganizacion'
+import { CatalogoProveedores } from '@/features/configuracion/CatalogoProveedores'
+import { CatalogoPuestosSkills } from '@/features/configuracion/CatalogoPuestosSkills'
+import { ConfiguracionConjuntos, ConfiguracionDepartamento } from '@/features/configuracion/ConfiguracionDepartamento'
 import { DEPARTAMENTOS_PROYECTO } from '@/types/api'
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 const nombreDia = (iso: string) => DIAS[new Date(`${iso}T12:00:00`).getDay()]
 
 const SECCIONES = [
-  { id: 'calendario', label: 'Calendario laboral' },
+  { id: 'calendario', label: 'Calendario laboral', descripcion: 'Con estos valores se calculan automáticamente las horas presupuestadas de los proyectos.' },
   { id: 'infraestructura', label: 'Infraestructura', departamento: DEPARTAMENTOS_PROYECTO[0] },
   { id: 'procesos', label: 'Procesos', departamento: DEPARTAMENTOS_PROYECTO[1] },
   { id: 'desarrollo', label: 'Desarrollo de Software', departamento: DEPARTAMENTOS_PROYECTO[2] },
+  { id: 'conjuntos', label: 'Proyectos conjuntos', descripcion: 'Plantillas de fases del proyecto general que agrupa a varios departamentos.' },
+  { id: 'organizacion', label: 'Organización', descripcion: 'Empresas y áreas: la base para registrar proyectos, su impacto y sus Product Owners externos.' },
+  { id: 'proveedores', label: 'Proveedores', descripcion: 'Empresas externas que participan en proyectos con un contrato y a las que pertenecen los recursos externos del Equipo.' },
+  { id: 'puestos', label: 'Puestos y skills', descripcion: 'Catálogos del Equipo: el puesto de cada persona y sus skills.' },
 ] as const
 type SeccionId = (typeof SECCIONES)[number]['id']
 
-/** Calendario laboral (solo Administrador) y, por departamento, sus etapas y etiquetas (su Gerente o el
- * Administrador las editan; los demás Gerentes las consultan). */
+/** Configuración y catálogos: calendario laboral (solo Administrador); por departamento, sus etapas y etiquetas (su
+ * Gerente o el Administrador las editan; los demás Gerentes las consultan); y los catálogos de organización,
+ * proveedores, puestos y skills. */
 export default function Configuracion() {
   const { esAdmin, gestionaEquipo, gestionaDepartamentoProyecto } = usePermisos()
   const { sesion } = useAuth()
@@ -47,15 +55,17 @@ export default function Configuracion() {
   return (
     <>
       <PageHeader title="Configuración"
-        description={'departamento' in seccion
-          ? `Etapas y etiquetas de los proyectos de ${seccion.departamento}.`
-          : 'Con estos valores se calculan automáticamente las horas presupuestadas de los proyectos.'} />
+        description={'departamento' in seccion ? `Etapas y etiquetas de los proyectos de ${seccion.departamento}.` : seccion.descripcion} />
       <Tabs label="Secciones de configuración" value={seccion.id} onChange={cambiar}
         tabs={visibles.map(({ id, label }) => ({ id, label }))} />
       <div role="tabpanel" id={`panel-${seccion.id}`} aria-labelledby={`tab-${seccion.id}`} className="pt-6">
         {'departamento' in seccion
           ? <ConfiguracionDepartamento key={seccion.id} departamento={seccion.departamento}
               editable={gestionaDepartamentoProyecto(seccion.departamento)} />
+          : seccion.id === 'conjuntos' ? <ConfiguracionConjuntos editable={gestionaEquipo} />
+          : seccion.id === 'organizacion' ? <CatalogoOrganizacion />
+          : seccion.id === 'proveedores' ? <CatalogoProveedores />
+          : seccion.id === 'puestos' ? <CatalogoPuestosSkills />
           : <CalendarioLaboral />}
       </div>
     </>

@@ -118,7 +118,7 @@ export function PersonasTab({ capacidad, onEdit }: { capacidad: Map<number, Capa
                       <div className="min-w-0">
                         <Link to={`/equipo/${u.id_usuario}`} className="block truncate font-medium hover:text-brand hover:underline">{u.nombre}</Link>
                         <p className="truncate text-xs text-muted">
-                          {u.tipo_recurso === 'Activo' ? 'Activo' : u.tipo_recurso === 'Externo' ? `Externo · ${u.proveedor ?? ''}` : u.correo}
+                          {u.tipo_recurso === 'Activo' ? 'Activo' : u.tipo_recurso === 'Externo' ? `Externo · ${u.nombre_proveedor ?? ''}` : u.correo}
                         </p>
                       </div>
                     </div>

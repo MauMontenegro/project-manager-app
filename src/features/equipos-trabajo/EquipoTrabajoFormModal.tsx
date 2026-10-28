@@ -44,13 +44,13 @@ export function EquipoTrabajoFormModal({ equipo, onClose, onGuardado }: {
     setIntentado(true)
     if (!nombre.trim()) return
     const body = { nombre: nombre.trim(), descripcion: descripcion.trim() || null, color, miembros: [...miembros] }
-    const listo = (e: EquipoTrabajo) => { toast.success(equipo ? 'Equipo de trabajo actualizado' : 'Equipo de trabajo creado'); onGuardado?.(e); onClose() }
+    const listo = (e: EquipoTrabajo) => { toast.success(equipo ? 'Línea de negocio actualizada' : 'Línea de negocio creada'); onGuardado?.(e); onClose() }
     if (equipo) actualizar.mutate({ id: equipo.id_equipo_trabajo, ...body }, { onSuccess: listo })
     else crear.mutate(body, { onSuccess: listo })
   }
 
   return (
-    <Modal open onClose={onClose} size="lg" title={equipo ? 'Editar equipo de trabajo' : 'Nuevo equipo de trabajo'}
+    <Modal open onClose={onClose} size="lg" title={equipo ? 'Editar línea de negocio' : 'Nueva línea de negocio'}
       description="Agrupa a las personas y los proyectos de una línea de negocio (p. ej. Servicios Corporativos o Combustibles), sin importar su departamento."
       footer={<>
         <Button onClick={onClose} disabled={mutation.isPending}>Cancelar</Button>
@@ -83,7 +83,7 @@ export function EquipoTrabajoFormModal({ equipo, onClose, onGuardado }: {
                 className="w-48 rounded-lg border border-border bg-surface py-1.5 pr-2 pl-8 text-sm focus:border-brand focus:outline-none" />
             </label>
           </div>
-          <p className="mb-2 text-xs text-muted">Una persona puede estar en varios equipos de trabajo. Su departamento no cambia.</p>
+          <p className="mb-2 text-xs text-muted">Una persona puede estar en varias líneas de negocio. Su departamento no cambia.</p>
           <div className="max-h-72 overflow-y-auto rounded-lg border border-border">
             {personas.isPending ? <p className="p-3 text-sm text-muted">Cargando personas…</p>
               : grupos.length === 0 ? <p className="p-3 text-sm text-muted">Nadie coincide con la búsqueda.</p>

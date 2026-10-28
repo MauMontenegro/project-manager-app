@@ -1,6 +1,6 @@
 import { AvisoEquipoTrabajo, useEquipoTrabajoActivo } from '@/features/equipos-trabajo/EquipoTrabajoActivo'
 import { useMemo, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, BookMarked, Gauge, Plus, UserCheck, Users } from 'lucide-react'
 import { useCapacidad } from '@/api/hooks'
 import { usePermisos } from '@/auth/AuthProvider'
@@ -10,7 +10,6 @@ import { Tabs } from '@/components/ui/Tabs'
 import { DisponibilidadTab } from '@/features/equipo/DisponibilidadTab'
 import { OrganigramaTab } from '@/features/equipo/OrganigramaTab'
 import { PersonasTab } from '@/features/equipo/PersonasTab'
-import { CatalogosModal } from '@/features/usuarios/CatalogosModal'
 import { UsuarioFormModal } from '@/features/usuarios/UsuarioFormModal'
 import { cn } from '@/lib/cn'
 import { bandaSemana } from '@/lib/capacidad'
@@ -26,7 +25,7 @@ export default function Equipo() {
   const vista = (VISTAS.find((v) => v === params.get('vista')) ?? 'personas') as Vista
   const setVista = (v: Vista) => setParams(v === 'personas' ? {} : { vista: v }, { replace: true })
   const [editing, setEditing] = useState<Usuario | 'new' | null>(null)
-  const [catalogos, setCatalogos] = useState(false)
+  const navigate = useNavigate()
 
   // Una sola consulta de la semana actual alimenta KPIs, tabla y organigrama.
   const semana = useCapacidad({ semanas: 1 })
@@ -50,7 +49,9 @@ export default function Equipo() {
     <>
       <PageHeader title="Equipo" description="Personas, recursos externos y activos de la DTI: quién es quién, qué sabe y cuánta capacidad tiene."
         actions={<>
-          <Button icon={<BookMarked className="size-4" />} onClick={() => setCatalogos(true)}>Catálogos</Button>
+          {permisos.gestionaEquipo && (
+            <Button icon={<BookMarked className="size-4" />} onClick={() => navigate('/configuracion?seccion=puestos')}>Puestos y skills</Button>
+          )}
           {permisos.gestionaEquipo && (
             <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>Nuevo recurso</Button>
           )}
@@ -78,7 +79,6 @@ export default function Equipo() {
         {vista === 'organigrama' && <OrganigramaTab capacidad={capacidad} />}
       </div>
 
-      {catalogos && <CatalogosModal onClose={() => setCatalogos(false)} />}
       {editing && <UsuarioFormModal usuario={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
     </>
   )

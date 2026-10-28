@@ -7,6 +7,8 @@ export type Departamento = (typeof DEPARTAMENTOS)[number]
 /** Departamentos con espacio propio de proyectos (todos menos Dirección). */
 export const DEPARTAMENTOS_PROYECTO = ['Infraestructura', 'Procesos', 'Desarrollo de Software'] as const
 export type DepartamentoProyecto = (typeof DEPARTAMENTOS_PROYECTO)[number]
+/** De quién es una plantilla de fases: de un departamento o «General» (la del proyecto conjunto). */
+export type AmbitoPlantilla = DepartamentoProyecto | 'General'
 export const esDepartamentoProyecto = (d: string | null | undefined): d is DepartamentoProyecto =>
   DEPARTAMENTOS_PROYECTO.includes(d as DepartamentoProyecto)
 
@@ -26,7 +28,7 @@ export type TipoAusencia = (typeof TIPOS_AUSENCIA)[number]
 
 /** Estatus ("salud") del proyecto en su etapa actual; las etapas usan los mismos valores. */
 export const ESTADOS_PROYECTO = [
-  'Sin Iniciar', 'Activo', 'En Revisión', 'Pausado', 'Bloqueado', 'Cancelado', 'Completado',
+  'Sin Iniciar', 'Activo', 'En Revisión', 'Pausado', 'Cancelado', 'Completado',
 ] as const
 export type EstadoProyecto = (typeof ESTADOS_PROYECTO)[number]
 
@@ -55,7 +57,7 @@ export type Decimal = string
 
 /** Estatus que cada departamento elige por etapa. `Activo` siempre se permite, `Sin Iniciar` solo en la
  * primera etapa y `Completado` solo en la última. */
-export const ESTADOS_OPCIONALES_ETAPA: EstadoProyecto[] = ['En Revisión', 'Pausado', 'Bloqueado', 'Cancelado']
+export const ESTADOS_OPCIONALES_ETAPA: EstadoProyecto[] = ['En Revisión', 'Pausado', 'Cancelado']
 
 /** Estatus definitivos: sin más cambios de ciclo ni nuevas asignaciones. */
 export const ESTADOS_FINALES: EstadoProyecto[] = ['Completado', 'Cancelado']
@@ -115,7 +117,9 @@ export interface Usuario {
   porcentaje_proyectos: Decimal
   /** Solo visible para Administrador y Gerentes. */
   costo_hora: Decimal | null
-  proveedor: string | null
+  /** Recurso externo: proveedor del catálogo al que pertenece. */
+  id_proveedor: number | null
+  nombre_proveedor: string | null
   fecha_fin_contrato: string | null
   activo: boolean
   /** Ya puede entrar con contraseña. */
@@ -133,7 +137,8 @@ export interface UsuarioCreate {
   capacidad_horas_semanales: number | string
   porcentaje_proyectos?: number | string
   costo_hora?: number | string | null
-  proveedor?: string | null
+  /** Obligatorio en externos. */
+  id_proveedor?: number | null
   fecha_fin_contrato?: string | null
   activo?: boolean
 }
@@ -254,13 +259,25 @@ export interface Etiqueta {
 }
 export type EtiquetaIn = Pick<Etiqueta, 'nombre' | 'color'>
 
-/** Etapa de la plantilla de un departamento: se copia a cada proyecto nuevo. */
+/** Etapa de la plantilla de un departamento (o General): se copia a cada proyecto nuevo. */
 export interface PlantillaEtapa {
-  departamento: DepartamentoProyecto
+  departamento: AmbitoPlantilla
   orden: number
   nombre: string
   descripcion: string | null
   estados_permitidos: EstadoProyecto[]
+}
+/** Plantilla de fases de un departamento o General (conjuntos); una es la base (por defecto). Los proyectos copian sus
+ * etapas al crearse. */
+export interface PlantillaProyecto {
+  id_plantilla_proyecto: number
+  departamento: AmbitoPlantilla
+  nombre: string
+  descripcion: string | null
+  es_base: boolean
+  etapas: PlantillaEtapa[]
+  /** Proyectos creados con ella. */
+  proyectos: number
 }
 export interface PlantillaEtapaIn {
   nombre: string
@@ -299,7 +316,9 @@ export interface ProyectoBase {
   id_proyecto_padre: number | null
   /** Equipo de trabajo (workspace); opcional. Un subproyecto tiene siempre el de su conjunto. */
   id_equipo_trabajo: number | null
-  /** Nombre de una de sus etapas. Nulo en los conjuntos. */
+  /** Plantilla de fases con la que se creó (en un conjunto, una «General»; nula en proyectos anteriores a las plantillas). */
+  id_plantilla_proyecto: number | null
+  /** Nombre de una de sus etapas. En un conjunto la mueve su líder a mano (su estatus se consolida). */
   etapa_actual: string | null
   estado_proyecto: EstadoProyecto
   porcentaje_avance: Decimal
@@ -307,6 +326,21 @@ export interface ProyectoBase {
   semaforo: Semaforo
   /** Por qué el semáforo tiene ese color (p. ej. "Avance 20 % vs. 38 % esperado"). */
   semaforo_motivo: string | null
+  /** Valor ganado (CPI y costo estimado al terminar); nulo si aún no hay costo real. */
+  semaforo_costo: Semaforo | null
+  semaforo_costo_motivo: string | null
+  /** Fin proyectado por la ruta crítica de sus tareas. */
+  fecha_proyectada: string | null
+  /** Fin de la última tarea en la primera versión del plan (línea base v1); sin ella, del plan actual. */
+  fecha_plan_inicial?: string | null
+  /** Falso: aún no se fija la línea base y el plan inicial es provisional. */
+  plan_fijado?: boolean
+  /** Fin actual: cierre real, o fin proyectado con atrasos y bloqueos (no antes de hoy). */
+  fecha_fin_esperada?: string | null
+  /** Días hábiles del fin actual contra el plan inicial: + tarde, − ventaja. */
+  desfase_dias?: number | null
+  /** Días ya aceptados con cambios aprobados. */
+  desfase_aprobado_dias?: number
   etiquetas: Etiqueta[]
 }
 export interface Proyecto extends ProyectoBase {
@@ -319,6 +353,8 @@ export interface ProyectoDetalle extends Proyecto {
   empresas_impactadas: EmpresaImpactada[]
   /** Suma de horas asignadas en sus tareas. */
   horas_en_tareas: Decimal
+  fecha_aceptacion_cierre: string | null
+  aceptado_por_nombre: string | null
 }
 export interface ProyectoCreate {
   nombre_proyecto: string
@@ -347,10 +383,16 @@ export interface ProyectoCreate {
   etiquetas?: number[]
   /** Equipo de trabajo (opcional); los subproyectos lo heredan. */
   id_equipo_trabajo?: number | null
+  /** Solicitud de demanda de la que nace (pasa a «En Ejecución»). */
+  id_solicitud?: number | null
+  /** Plantilla de fases: de su departamento, o «General» en un conjunto. Por omisión, la base. */
+  id_plantilla?: number | null
 }
 export interface SubproyectoIn {
   departamento: DepartamentoProyecto
   lider_id: number
+  /** Plantilla de fases de su departamento; por omisión, la base. */
+  id_plantilla?: number | null
 }
 /** `empresas_impactadas` y `etiquetas`, si se envían, reemplazan la lista completa. */
 export type ProyectoUpdate = Partial<Omit<ProyectoCreate, 'es_conjunto' | 'subproyectos'>>
@@ -486,7 +528,7 @@ export const enlaceTarea = (t: Pick<Tarea, 'id_tarea' | 'id_proyecto'>) =>
 export const ESTADOS_TAREA = ['Pendiente', 'En progreso', 'En revisión', 'Finalizado'] as const
 export type EstadoTarea = (typeof ESTADOS_TAREA)[number]
 
-/** Tarea de proyecto (campos de proyecto y etapa; sin etapa si es propia de un conjunto) o de un periodo de una tarea recurrente
+/** Tarea de proyecto (campos de proyecto y etapa; etapa opcional si es propia de un conjunto) o de un periodo de una tarea recurrente
  * (`id_recurrente`, `frecuencia`, `periodo`, `etiquetas`); los del otro origen van en null. */
 export interface Tarea {
   id_tarea: number
@@ -509,6 +551,9 @@ export interface Tarea {
   etiquetas: Etiqueta[]
   id_usuario: number
   nombre_usuario: string
+  /** Proveedor que la realiza; `id_usuario` es entonces su supervisor interno. Sin horas. */
+  id_proveedor: number | null
+  nombre_proveedor: string | null
   titulo: string
   descripcion: string | null
   horas_asignadas: Decimal
@@ -581,9 +626,12 @@ export const parteTarea = (t: { departamento: DepartamentoProyecto | null }) => 
 export interface TareaCreate {
   titulo: string
   descripcion?: string | null
-  /** Obligatoria, salvo en un proyecto conjunto (no tiene etapas). */
+  /** Obligatoria, salvo en un proyecto conjunto (opcional, de sus etapas). */
   id_etapa?: number | null
+  /** Responsable; si la realiza un proveedor, su supervisor interno. */
   id_usuario: number
+  /** Proveedor con contrato en el proyecto que la realiza (sus tareas no llevan horas). */
+  id_proveedor?: number | null
   horas_asignadas: number | string
   fecha_inicio: string
   fecha_fin: string
@@ -651,7 +699,7 @@ export interface HitoEstadoIn {
 }
 
 /** Costo calculado al momento: horas de las tareas por colaborador × su costo por hora. Planeado: todas las tareas;
- * ejercido: las finalizadas (horas reales o estimadas). Los montos solo para Gerente o Administrador (`ve_montos`). */
+ * ejercido: las horas registradas. Más contratos y gastos. Los montos solo para Gerente o Administrador (`ve_montos`). */
 export interface CostoProyecto {
   ve_montos: boolean
   horas_planeadas: Decimal
@@ -682,7 +730,120 @@ export interface CostoProyecto {
     horas_ejercidas: Decimal
     monto_planeado: Decimal | null
   }>
+  /** Contratos de proveedores (montos fijos): planeado es el contrato; ejercido, lo pagado. */
+  contratos: Array<{ nombre_proveedor: string; monto_total: Decimal | null; monto_pagado: Decimal | null }>
+  monto_contratos: Decimal | null
+  monto_contratos_pagado: Decimal | null
+  monto_gastos?: Decimal | null
+  monto_gastos_pagado?: Decimal | null
+  /** Horas internas + contratos + gastos. */
+  monto_total_planeado: Decimal | null
+  monto_total_ejercido: Decimal | null
 }
+
+// ---------- Proveedores externos ----------
+export interface Proveedor {
+  id_proveedor: number
+  nombre: string
+  contacto_nombre: string | null
+  contacto_correo: string | null
+  contacto_telefono: string | null
+  notas: string | null
+  /** Inactivo: ya no se ofrece para contratos ni recursos nuevos. */
+  activo: boolean
+  fecha_creacion: string
+  /** Proyectos (visibles) en que tiene contrato. */
+  contratos: number
+  contratos_abiertos: number
+  recursos_externos: number
+  /** Solo Gerente o Administrador. */
+  monto_contratado: Decimal | null
+  monto_pagado: Decimal | null
+}
+export interface ProveedorIn {
+  nombre: string
+  contacto_nombre?: string | null
+  contacto_correo?: string | null
+  contacto_telefono?: string | null
+  notas?: string | null
+}
+export type ProveedorUpdate = Partial<ProveedorIn> & { activo?: boolean }
+
+export const ESTADOS_PAGO = ['Programado', 'Liberado', 'Pagado'] as const
+/** Calculado: `Pagado` si tiene fecha de pago; `Liberado` si no depende de un entregable o ya se aprobó. */
+export type EstadoPago = (typeof ESTADOS_PAGO)[number]
+export interface PagoProveedor {
+  id_pago: number
+  concepto: string
+  /** Solo Gerente o Administrador. */
+  monto: Decimal | null
+  /** Entregable cuya aprobación libera el pago. */
+  id_hito: number | null
+  nombre_hito: string | null
+  estado_hito: EstadoHito | null
+  fecha_programada: string | null
+  fecha_pago: string | null
+  referencia: string | null
+  estado: EstadoPago
+}
+export interface PagoIn {
+  concepto: string
+  monto: number | string
+  id_hito?: number | null
+  fecha_programada?: string | null
+}
+/** `fecha_pago` registra el pago (solo si está liberado); `null` lo deshace. */
+export type PagoUpdate = Partial<PagoIn> & { fecha_pago?: string | null; referencia?: string | null }
+export interface ContratoProveedor {
+  id_contrato: number
+  id_proyecto: number
+  id_proveedor: number
+  nombre_proveedor: string
+  proveedor_activo: boolean
+  contacto_nombre: string | null
+  contacto_correo: string | null
+  contacto_telefono: string | null
+  numero_contrato: string | null
+  alcance: string | null
+  fecha_inicio: string | null
+  fecha_fin: string | null
+  id_responsable: number | null
+  nombre_responsable: string | null
+  fecha_creacion: string
+  /** Montos: solo Gerente o Administrador. */
+  monto_total: Decimal | null
+  monto_programado: Decimal | null
+  /** Pagos liberados aún sin pagar. */
+  monto_liberado: Decimal | null
+  monto_pagado: Decimal | null
+  monto_sin_programar: Decimal | null
+  pagos: PagoProveedor[]
+  avance: {
+    tareas: number
+    finalizadas: number
+    vencidas: number
+    porcentaje: Decimal
+    entregables_pendientes: number
+    entregables_atrasados: number
+    /** Tareas de otros sin terminar que esperan alguna tarea del proveedor sin terminar. */
+    esperando: TareaRelacionada[]
+  }
+}
+/** Contrato visto desde un proveedor: con su proyecto. */
+export interface ContratoProyecto extends ContratoProveedor {
+  nombre_proyecto: string
+  estado_proyecto: EstadoProyecto
+}
+export interface ContratoIn {
+  id_proveedor: number
+  monto_total: number | string
+  numero_contrato?: string | null
+  alcance?: string | null
+  fecha_inicio?: string | null
+  fecha_fin?: string | null
+  id_responsable?: number | null
+}
+export type ContratoUpdate = Partial<Omit<ContratoIn, 'id_proveedor'>>
 
 export interface Asignacion {
   id_asignacion: number
@@ -853,7 +1014,7 @@ export interface Notificaciones {
 }
 
 // ---------- Reportes ----------
-export type UnidadMedida = 'n' | 'h' | '%' | 'd'
+export type UnidadMedida = 'n' | 'h' | '%' | 'd' | '$'
 export interface DimensionReporte { id: string; etiqueta: string; valores: string[] | null; temporal: 'mes' | 'semana' | null; admite_serie: boolean }
 export interface MedidaReporte { id: string; etiqueta: string; unidad: UnidadMedida; descripcion: string; /** Conteo o suma: se puede apilar o repartir en una dona. */ aditiva: boolean }
 export interface FuenteReporte { id: string; etiqueta: string; descripcion: string; periodo: string; dimensiones: DimensionReporte[]; medidas: MedidaReporte[] }
@@ -969,4 +1130,182 @@ export interface ReunionesMes {
   semanas: Array<{ inicio: string; horas: number }>
   correo_google: string
   calculado: string
+}
+
+// ---------- Control PMO ----------
+export interface FilaSemanaHoras {
+  id_tarea: number
+  titulo: string
+  id_proyecto: number | null
+  nombre_proyecto: string | null
+  recurrente: boolean
+  estado: EstadoTarea
+  horas_asignadas: Decimal
+  /** Total registrado en la tarea (todas las semanas). */
+  horas_registradas: Decimal
+  fecha_inicio: string
+  fecha_fin: string
+  /** Horas de esta semana por día (YYYY-MM-DD). */
+  horas: Record<string, Decimal>
+}
+export interface SemanaHoras { id_usuario: number; semana: string; dias: string[]; filas: FilaSemanaHoras[]; total: Decimal; capacidad: Decimal }
+export interface SemanaHorasIn { id_usuario?: number; celdas: Array<{ id_tarea: number; fecha: string; horas: number }> }
+export interface RegistroHoras { id_registro: number; id_tarea: number; id_usuario: number; fecha: string; horas: Decimal; nota: string | null }
+
+export const PARTIDAS = ['Mano de obra', 'Proveedores', 'Otros'] as const
+export type Partida = (typeof PARTIDAS)[number]
+export interface PresupuestoIn { presupuesto_mano_obra?: number | null; presupuesto_proveedores?: number | null; presupuesto_otros?: number | null }
+export interface Presupuesto {
+  id_proyecto: number
+  presupuesto_mano_obra: Decimal | null
+  presupuesto_proveedores: Decimal | null
+  presupuesto_otros: Decimal | null
+  presupuesto_total: Decimal | null
+  incluye_subproyectos: boolean
+  partidas: Array<{ partida: Partida; presupuesto: Decimal | null; planeado: Decimal; ejercido: Decimal }>
+}
+
+export const CATEGORIAS_GASTO = ['Licencias', 'Infraestructura', 'Servicios', 'Otro'] as const
+export type CategoriaGasto = (typeof CATEGORIAS_GASTO)[number]
+export interface GastoIn { concepto: string; categoria: CategoriaGasto; monto: number; fecha: string; pagado: boolean; nota?: string | null }
+export interface Gasto extends Omit<GastoIn, 'monto'> { id_gasto: number; id_proyecto: number; monto: Decimal; nota: string | null }
+
+export interface ValorGanado {
+  /** `$` para Gerente y Administrador; `%` del presupuesto para los demás. */
+  unidad: '$' | '%'
+  con_presupuesto: boolean
+  bac: Decimal; pv: Decimal; ev: Decimal; ac: Decimal; cv: Decimal; sv: Decimal
+  cpi: Decimal | null; spi: Decimal | null; eac: Decimal | null; etc: Decimal | null; vac: Decimal | null; tcpi: Decimal | null
+  avance_real: Decimal
+  avance_esperado: Decimal
+  semaforo_costo: Semaforo | null
+  semaforo_costo_motivo: string | null
+  curva: Array<{ fecha: string; pv: Decimal; ev: Decimal | null; ac: Decimal | null }>
+}
+export interface MesFlujo {
+  mes: string
+  plan_mano_obra: Decimal; plan_proveedores: Decimal; plan_gastos: Decimal
+  real_mano_obra: Decimal; real_proveedores: Decimal; real_gastos: Decimal
+  plan_acumulado: Decimal; real_acumulado: Decimal
+}
+export interface FlujoCaja { meses: MesFlujo[]; presupuesto_total: Decimal | null }
+
+export interface TareaPronostico {
+  id_tarea: number; id_proyecto: number; titulo: string; id_usuario: number; estado: EstadoTarea
+  inicio_plan: string; fin_plan: string; fin_base: string; inicio_proyectado: string; fin_proyectado: string
+  /** Días hábiles que puede moverse sin mover el fin. */
+  holgura: number
+  critica: boolean
+  /** Días hábiles del fin proyectado contra su línea base. */
+  atraso: number
+}
+export interface Pronostico {
+  fecha_proyectada: string | null
+  fecha_comprometida: string | null
+  desfase_dias: number | null
+  ruta_critica: TareaPronostico[]
+  tareas: TareaPronostico[]
+}
+
+export interface LineaBase {
+  id_linea_base: number; version: number; fecha: string; motivo: string; registrado_por_nombre: string; id_cambio: number | null
+  fecha_inicio: string | null; fecha_comprometida: string | null; horas_planeadas: Decimal; presupuesto_total: Decimal | null; num_tareas: number
+}
+export interface LineasBase { versiones: LineaBase[]; actual: LineaBase | null }
+
+export const TIPOS_CAMBIO = ['Alcance', 'Plazo', 'Costo', 'Recursos'] as const
+export type TipoCambio = (typeof TIPOS_CAMBIO)[number]
+export type EstadoCambio = 'Propuesta' | 'Aprobada' | 'Rechazada'
+export interface CambioIn {
+  titulo: string; descripcion: string; justificacion?: string | null; tipo: TipoCambio
+  impacto_dias: number; impacto_horas: number; impacto_monto: number; partida: Partida
+}
+export interface Cambio {
+  id_cambio: number; id_proyecto: number; titulo: string; descripcion: string; justificacion: string | null; tipo: TipoCambio
+  impacto_dias: number; impacto_horas: Decimal; impacto_monto: Decimal | null; partida: Partida; estado: EstadoCambio
+  solicitante_nombre: string; fecha_solicitud: string; revisado_por_nombre: string | null; fecha_revision: string | null
+  comentario_revision: string | null
+}
+
+export const CATEGORIAS_RIESGO = ['Alcance', 'Plazo', 'Costo', 'Calidad', 'Proveedor', 'Tecnología', 'Organizacional'] as const
+export type CategoriaRiesgo = (typeof CATEGORIAS_RIESGO)[number]
+export const ESTRATEGIAS_RIESGO = ['Evitar', 'Mitigar', 'Transferir', 'Aceptar'] as const
+export type EstrategiaRiesgo = (typeof ESTRATEGIAS_RIESGO)[number]
+export type EstadoRiesgo = 'Abierto' | 'Materializado' | 'Cerrado'
+export interface RiesgoIn {
+  titulo: string; descripcion?: string | null; categoria: CategoriaRiesgo; probabilidad: number; impacto: number
+  estrategia: EstrategiaRiesgo; plan_respuesta?: string | null; id_responsable?: number | null; fecha_revision?: string | null
+}
+export interface Riesgo extends RiesgoIn {
+  id_riesgo: number; id_proyecto: number; severidad: number; nivel: 'Alto' | 'Medio' | 'Bajo'; revision_vencida: boolean
+  estado: EstadoRiesgo; id_bloqueo: number | null; fecha_creacion: string; fecha_cierre: string | null
+  descripcion: string | null; plan_respuesta: string | null; id_responsable: number | null; fecha_revision: string | null
+}
+export interface MaterializarIn { id_tarea?: number | null; causa_raiz: CausaRaiz; responsable_origen: ResponsableOrigen; descripcion?: string | null }
+
+export interface ReporteEstatusIn {
+  semana?: string | null; semaforo_lider: Semaforo; logros: string; proximos_pasos: string
+  decisiones_requeridas?: string | null; riesgos_problemas?: string | null
+}
+export interface ReporteEstatus extends ReporteEstatusIn {
+  id_reporte: number; id_proyecto: number; semana: string; autor_nombre: string; fecha: string
+  porcentaje_avance: Decimal; semaforo: Semaforo; semaforo_costo: Semaforo | null; fecha_proyectada: string | null
+  decisiones_requeridas: string | null; riesgos_problemas: string | null
+}
+
+export interface BusinessCaseIn {
+  ahorro_anual: number; costo_evitado_anual: number; ingreso_anual: number; costo_operacion_anual: number
+  capacidad_liberada_horas: number; inversion: number | null; horizonte_meses: number
+  beneficios_cualitativos: string | null; supuestos: string | null
+}
+export interface BusinessCase {
+  id_proyecto: number
+  definido: boolean
+  ahorro_anual: Decimal; costo_evitado_anual: Decimal; ingreso_anual: Decimal; costo_operacion_anual: Decimal
+  capacidad_liberada_horas: Decimal; inversion: Decimal | null; horizonte_meses: number
+  beneficios_cualitativos: string | null; supuestos: string | null
+  evaluacion: {
+    inversion: Decimal; inversion_origen: 'Capturada' | 'Presupuesto' | 'Costo planeado'
+    beneficio_anual_neto: Decimal; beneficio_horizonte: Decimal
+    roi: Decimal | null; payback_meses: Decimal | null; relacion_beneficio_costo: Decimal | null
+  } | null
+}
+export interface Beneficio { id_beneficio: number; periodo: string; monto: Decimal; descripcion: string | null; registrado_por_nombre: string }
+export interface Beneficios { registros: Beneficio[]; estimado_mensual: Decimal | null; realizado_total: Decimal; meses_medidos: number; cumplimiento: Decimal | null }
+
+export interface Cierre {
+  puntos: Array<{ clave: string; etiqueta: string; cumplido: boolean; detalle: string }>
+  listo: boolean
+  fecha_aceptacion: string | null
+  aceptado_por_nombre: string | null
+  comentario: string | null
+}
+export const TIPOS_LECCION = ['Acierto', 'Mejora'] as const
+export type TipoLeccion = (typeof TIPOS_LECCION)[number]
+export interface LeccionIn { tipo: TipoLeccion; categoria: CategoriaRiesgo; descripcion: string; recomendacion?: string | null }
+export interface Leccion extends LeccionIn { id_leccion: number; id_proyecto: number; autor_nombre: string; fecha: string; recomendacion: string | null }
+
+export const ESTADOS_DEMANDA = ['Solicitado', 'Analizado', 'Priorizado', 'Esperando Capacidad', 'Planeado', 'En Ejecución', 'Rechazado'] as const
+export type EstadoDemanda = (typeof ESTADOS_DEMANDA)[number]
+export interface SolicitudIn {
+  titulo: string; descripcion_necesidad: string; id_empresa: number; id_area: number
+  departamento?: DepartamentoProyecto | null; horas_estimadas?: number | null; fecha_deseada?: string | null
+  beneficio_anual_estimado?: number | null
+  valor_negocio?: number | null; urgencia?: number | null; riesgo_no_hacer?: number | null; alineacion_estrategica?: number | null
+  notas_analisis?: string | null
+}
+export interface SolicitudUpdate extends Partial<SolicitudIn> { estado_demanda?: EstadoDemanda }
+export interface Solicitud {
+  id_solicitud: number; titulo: string; descripcion_necesidad: string; id_usuario_solicitante: number
+  id_empresa: number; id_area: number; departamento: DepartamentoProyecto | null; horas_estimadas: Decimal | null
+  fecha_deseada: string | null; beneficio_anual_estimado: Decimal | null
+  valor_negocio: number | null; urgencia: number | null; riesgo_no_hacer: number | null; alineacion_estrategica: number | null
+  /** 0–100; nulo si falta algún criterio. */
+  puntaje: Decimal | null
+  notas_analisis: string | null; estado_demanda: EstadoDemanda; fecha_solicitud: string; id_proyecto: number | null
+}
+export interface CapacidadDepartamento {
+  departamento: DepartamentoProyecto
+  personas: number
+  meses: Array<{ mes: string; capacidad: Decimal; comprometido: Decimal; demanda: Decimal }>
 }

@@ -131,7 +131,7 @@ export function Ficha({ u, perfil }: { u: Usuario; perfil?: boolean }) {
                 { label: 'Departamento', value: u.departamento ?? 'Sin asignar' },
                 { label: 'Puesto', value: puesto ?? '—' },
                 ...(u.tipo_recurso === 'Externo' ? [
-                  { label: 'Proveedor', value: u.proveedor ?? '—' },
+                  { label: 'Proveedor', value: u.nombre_proveedor ?? '—' },
                   { label: 'Fin de contrato', value: formatDate(u.fecha_fin_contrato) },
                 ] : []),
                 { label: 'Capacidad', value: `${formatHours(u.capacidad_horas_semanales)} / semana` },
@@ -345,7 +345,7 @@ function AusenciasCard({ id, editable }: { id: number; editable: boolean }) {
 const ETIQUETAS: Record<string, string> = {
   tipo_recurso: 'Tipo', nombre: 'Nombre', correo: 'Correo', id_puesto: 'Puesto', departamento: 'Departamento', id_jefe: 'Jefe',
   rol: 'Rol', capacidad_horas_semanales: 'Capacidad', porcentaje_proyectos: 'Dedicación', costo_hora: 'Costo/h',
-  proveedor: 'Proveedor', fecha_fin_contrato: 'Fin de contrato', activo: 'Activo', skills: 'Skills',
+  proveedor: 'Proveedor', id_proveedor: 'Proveedor', fecha_fin_contrato: 'Fin de contrato', activo: 'Activo', skills: 'Skills',
 }
 
 function BitacoraCard({ id }: { id: number }) {

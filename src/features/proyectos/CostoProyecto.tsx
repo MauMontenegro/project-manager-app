@@ -3,20 +3,18 @@ import { Calculator, Info } from 'lucide-react'
 import { useCostoProyecto } from '@/api/hooks'
 import { ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { Card, CardHeader, Table, Td, Th } from '@/components/ui/Layout'
-import { formatHours, num } from '@/lib/format'
+import { formatHours, formatMoney as dinero, num } from '@/lib/format'
 
-const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 })
-const dinero = (v: string | null) => (v == null ? '—' : moneda.format(num(v)))
-
-/** Costo calculado al momento por el backend: horas de las tareas por colaborador × su costo por hora. Cambia solo
- * al agregar o quitar tareas, horas o recursos. Los montos, solo para Gerente o Administrador. */
+/** Costo calculado al momento por el backend: horas de las tareas por colaborador × su costo por hora (ejercido: las
+ * horas registradas), más los contratos de proveedores (ejercido = lo pagado) y los gastos (ejercido = los pagados).
+ * Los montos, solo para Gerente o Administrador. */
 export function CostoProyectoCard({ idProyecto, conjunto }: { idProyecto: number; conjunto: boolean }) {
   const q = useCostoProyecto(idProyecto)
 
   return (
     <Card>
       <CardHeader title="Costo del proyecto"
-        subtitle={`Suma de las horas de cada colaborador${conjunto ? ' en todos los subproyectos' : ''}; se recalcula al agregar o quitar tareas y recursos.`} />
+        subtitle={`Horas de cada colaborador${conjunto ? ' en todos los subproyectos' : ''} más contratos y gastos; lo ejercido sale del registro de horas.`} />
       {q.isPending ? <div className="space-y-3 p-5"><Skeleton className="h-16" /><Skeleton className="h-32" /></div>
         : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : (() => {
@@ -27,11 +25,14 @@ export function CostoProyectoCard({ idProyecto, conjunto }: { idProyecto: number
             <>
               <dl className="grid grid-cols-2 gap-px border-b border-border bg-border sm:grid-cols-4">
                 <Kpi label="Horas planeadas" valor={formatHours(c.horas_planeadas)} nota="Todas las tareas" />
-                <Kpi label="Horas ejercidas" valor={formatHours(c.horas_ejercidas)} nota="Tareas finalizadas" />
-                {c.ve_montos && <>
+                <Kpi label="Horas ejercidas" valor={formatHours(c.horas_ejercidas)} nota="Registro de horas" />
+                {c.ve_montos && (c.contratos.length > 0 || num(c.monto_gastos) > 0 ? <>
+                  <Kpi label="Costo total planeado" valor={dinero(c.monto_total_planeado)} nota={`Horas ${dinero(c.monto_planeado)} + contratos ${dinero(c.monto_contratos)} + gastos ${dinero(c.monto_gastos)}`} destacado />
+                  <Kpi label="Costo total ejercido" valor={dinero(c.monto_total_ejercido)} nota={`Horas ${dinero(c.monto_ejercido)} + pagos ${dinero(c.monto_contratos_pagado)} + gastos ${dinero(c.monto_gastos_pagado)}`} />
+                </> : <>
                   <Kpi label="Costo planeado" valor={dinero(c.monto_planeado)} destacado />
                   <Kpi label="Costo ejercido" valor={dinero(c.monto_ejercido)} />
-                </>}
+                </>)}
               </dl>
               {c.ve_montos && c.personas_sin_tarifa > 0 && (
                 <p className="flex items-start gap-1.5 border-b border-border bg-warn-soft px-5 py-2 text-xs text-warn">
@@ -40,7 +41,7 @@ export function CostoProyectoCard({ idProyecto, conjunto }: { idProyecto: number
                 </p>
               )}
               {c.por_colaborador.length === 0 ? (
-                <p className="flex items-center gap-2 p-5 text-sm text-muted"><Calculator className="size-4" aria-hidden />Sin tareas ni recursos asignados todavía: el costo es cero.</p>
+                <p className="flex items-center gap-2 p-5 text-sm text-muted"><Calculator className="size-4" aria-hidden />Sin tareas ni recursos asignados todavía{c.contratos.length ? ' (solo cuentan los contratos)' : ': el costo es cero'}.</p>
               ) : (
                 <Table>
                   <thead>
@@ -68,6 +69,21 @@ export function CostoProyectoCard({ idProyecto, conjunto }: { idProyecto: number
                     ))}
                   </tbody>
                 </Table>
+              )}
+              {c.contratos.length > 0 && (
+                <div className="border-t border-border p-5">
+                  <h3 className="mb-3 text-xs font-medium tracking-wide text-muted uppercase">Contratos de proveedores</h3>
+                  <ul className="space-y-1.5 text-sm">
+                    {c.contratos.map((k) => (
+                      <li key={k.nombre_proveedor} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                        <span>{k.nombre_proveedor}</span>
+                        <span className="tabular-nums text-muted">
+                          {c.ve_montos ? <>{dinero(k.monto_total)} · pagado {dinero(k.monto_pagado)}</> : 'Monto visible para Gerentes y Administrador'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
               {etapas.length > 0 && (
                 <div className="border-t border-border p-5">

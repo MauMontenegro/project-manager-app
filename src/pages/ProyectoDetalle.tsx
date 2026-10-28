@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertOctagon, ArrowLeft, CalendarDays, Check, GanttChart, KanbanSquare, Layers, Pencil, Plus, RefreshCw, Table2, Trash2, Users, X } from 'lucide-react'
 import {
-  useAgregarSubproyecto, useAreas, useAsignaciones, useBloqueos, useDeleteProyecto, useEtapas, useHitos, useProyecto,
-  useEquiposTrabajo, useQuitarSubproyecto, useTareasProyecto, useUsuarios,
+  useAgregarSubproyecto, useAreas, useAsignaciones, useBloqueos, useContratosProyecto, useDeleteProyecto, useEtapas, useHitos, useProyecto,
+  useEquiposTrabajo, usePlantillasProyecto, useQuitarSubproyecto, useTareasProyecto, useUsuarios,
 } from '@/api/hooks'
 import { usePermisos } from '@/auth/AuthProvider'
 import { RecursoAvatar } from '@/features/equipo/RecursoAvatar'
 import { useEmpresaMap, useUsuarioMap } from '@/api/lookups'
 import { EstadoBadge, EtapaBadge, ImpactoBadge, SemaforoBadge } from '@/components/ui/Badge'
-import { SelectField } from '@/components/ui/Field'
+import { FilterSelect, SelectField } from '@/components/ui/Field'
 import { FormError } from '@/components/ui/Feedback'
 import { Modal } from '@/components/ui/Modal'
 import { COLORES_ETIQUETA, ConjuntoBadge, DepartamentoBadge, EtiquetasList } from '@/features/proyectos/Etiquetas'
@@ -27,7 +27,12 @@ import { CambiarEstadoModal } from '@/features/proyectos/CambiarEstadoModal'
 import { ProyectoFormModal } from '@/features/proyectos/ProyectoFormModal'
 import { EtapaFormModal } from '@/features/etapas/EtapaFormModal'
 import { ContadorHitos, HitosResumenCard, HitosTab } from '@/features/hitos/Hitos'
-import { CostoProyectoCard } from '@/features/proyectos/CostoProyecto'
+import { CierreTab } from '@/features/control/CierreTab'
+import { ControlTab } from '@/features/control/ControlTab'
+import { EstatusCard } from '@/features/control/EstatusCard'
+import { FinanzasTab } from '@/features/control/FinanzasTab'
+import { RiesgosTab } from '@/features/control/RiesgosTab'
+import { ProveedoresTab } from '@/features/proveedores/ProveedoresProyecto'
 import { CalendarioTareas } from '@/features/tareas/CalendarioTareas'
 import { CronogramaTareas } from '@/features/tareas/CronogramaTareas'
 import { KanbanBoard } from '@/features/tareas/KanbanBoard'
@@ -41,7 +46,13 @@ import {
   type ProyectoDetalle as Detalle, type Tarea,
 } from '@/types/api'
 
-type TabId = 'resumen' | 'tareas' | 'hitos' | 'etapas' | 'asignaciones' | 'bloqueos'
+type TabId = 'resumen' | 'tareas' | 'hitos' | 'proveedores' | 'etapas' | 'asignaciones' | 'bloqueos' | 'finanzas' | 'control' | 'riesgos' | 'cierre'
+const TABS_CONJUNTO: TabId[] = ['resumen', 'tareas', 'hitos', 'proveedores', 'bloqueos', 'finanzas', 'control', 'riesgos', 'cierre']
+
+const TABS_CONTROL: Array<{ id: TabId; label: string }> = [
+  { id: 'finanzas', label: 'Finanzas' }, { id: 'control', label: 'Plan y cambios' }, { id: 'riesgos', label: 'Riesgos' },
+  { id: 'cierre', label: 'Valor y cierre' },
+]
 
 const VISTAS = [
   { id: 'tabla', label: 'Tabla', icon: Table2 },
@@ -59,6 +70,7 @@ export default function ProyectoDetalle() {
   const bloqueos = useBloqueos({ id_proyecto: id, limit: 200 })
   const tareas = useTareasProyecto(id)
   const hitos = useHitos(id)
+  const contratos = useContratosProyecto(id)
   const { gestionaProyecto } = usePermisos()
 
   // ?tarea=ID (p. ej. desde una notificación de mención) abre la pestaña Tareas con ese detalle.
@@ -85,24 +97,32 @@ export default function ProyectoDetalle() {
   const abiertos = bloqueos.data?.filter((b) => !b.fecha_fin_bloqueo).length ?? 0
   const hitosAbiertos = hitos.data?.filter((h) => h.estado_hito !== 'Aprobado').length
 
-  // Un conjunto no tiene etapas ni asignaciones propias: se trabaja en sus subproyectos. Su pestaña de tareas es
-  // la vista general (las de todos los subproyectos más las suyas propias).
+  // Un conjunto tiene etapas propias (las mueve su líder) pero no asignaciones: se trabaja en sus subproyectos. Su
+  // pestaña de tareas es la vista general (las de todos los subproyectos más las suyas propias).
   if (p.es_conjunto) {
     return (
       <>
         <Header p={p} />
         <Tabs
-          label="Secciones del proyecto" value={tab === 'tareas' || tab === 'hitos' || tab === 'bloqueos' ? tab : 'resumen'} onChange={setTab}
+          label="Secciones del proyecto" value={TABS_CONJUNTO.includes(tab) ? tab : 'resumen'}
+          onChange={setTab}
           tabs={[
             { id: 'resumen', label: 'Resumen' }, { id: 'tareas', label: 'Tareas', count: tareas.data?.length },
             { id: 'hitos', label: 'Hitos y entregables', count: hitosAbiertos || undefined },
+            { id: 'proveedores', label: 'Proveedores', count: contratos.data?.length || undefined },
             { id: 'bloqueos', label: 'Bloqueos y desfases', count: abiertos || undefined },
+            ...TABS_CONTROL,
           ]}
         />
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="pt-6">
           {tab === 'tareas' ? <TareasTab p={p} idTareaInicial={tareaParam} />
-            : tab === 'hitos' ? <HitosTab p={p} etapas={[]} tareas={tareas.data ?? []} />
-            : tab === 'bloqueos' ? <BloqueosTab p={p} /> : <Resumen p={p} onVerHitos={() => setTab('hitos')} />}
+            : tab === 'hitos' ? <HitosTab p={p} etapas={etapas.data ?? []} tareas={tareas.data ?? []} />
+            : tab === 'proveedores' ? <ProveedoresTab p={p} />
+            : tab === 'bloqueos' ? <BloqueosTab p={p} />
+            : tab === 'finanzas' ? <FinanzasTab p={p} />
+            : tab === 'control' ? <ControlTab p={p} />
+            : tab === 'riesgos' ? <RiesgosTab p={p} />
+            : tab === 'cierre' ? <CierreTab p={p} /> : <Resumen p={p} onVerHitos={() => setTab('hitos')} />}
         </div>
       </>
     )
@@ -127,18 +147,25 @@ export default function ProyectoDetalle() {
           { id: 'resumen', label: 'Resumen' },
           { id: 'tareas', label: 'Tareas', count: tareas.data?.length },
           { id: 'hitos', label: 'Hitos y entregables', count: hitosAbiertos || undefined },
+          { id: 'proveedores', label: 'Proveedores', count: contratos.data?.length || undefined },
           { id: 'etapas', label: 'Etapas', count: etapas.data?.length },
           { id: 'asignaciones', label: 'Asignaciones', count: asignaciones.data?.length },
           { id: 'bloqueos', label: 'Bloqueos y desfases', count: abiertos || undefined },
+          ...TABS_CONTROL,
         ]}
       />
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="pt-6">
         {tab === 'resumen' && <Resumen p={p} onVerHitos={() => setTab('hitos')} />}
         {tab === 'tareas' && <TareasTab p={p} idTareaInicial={tareaParam} />}
         {tab === 'hitos' && <HitosTab p={p} etapas={etapas.data ?? []} tareas={tareas.data ?? []} />}
+        {tab === 'proveedores' && <ProveedoresTab p={p} />}
         {tab === 'etapas' && <EtapasTab idProyecto={id} cerrado={isFinal(p.estado_proyecto) || !gestionaProyecto(p)} />}
         {tab === 'asignaciones' && <AsignacionesTab p={p} />}
         {tab === 'bloqueos' && <BloqueosTab p={p} />}
+        {tab === 'finanzas' && <FinanzasTab p={p} />}
+        {tab === 'control' && <ControlTab p={p} />}
+        {tab === 'riesgos' && <RiesgosTab p={p} />}
+        {tab === 'cierre' && <CierreTab p={p} />}
       </div>
     </>
   )
@@ -161,7 +188,7 @@ function BackLink({ padre }: { padre?: Detalle['padre'] }) {
 }
 
 const avanceTone: Partial<Record<EstadoProyecto, 'ok' | 'warn' | 'danger'>> = {
-  Completado: 'ok', Pausado: 'warn', Bloqueado: 'danger', Cancelado: 'danger',
+  Completado: 'ok', Pausado: 'warn', Cancelado: 'danger',
 }
 
 function Header({ p }: { p: Detalle }) {
@@ -171,17 +198,24 @@ function Header({ p }: { p: Detalle }) {
   const { esAdmin, gestionaProyecto } = usePermisos()
   const gestiona = gestionaProyecto(p)
   const equipoTrabajo = useEquiposTrabajo().data?.find((e) => e.id_equipo_trabajo === p.id_equipo_trabajo)
+  const plantillaUsada = usePlantillasProyecto(p.id_plantilla_proyecto ? p.departamento ?? 'General' : null).data
+    ?.find((x) => x.id_plantilla_proyecto === p.id_plantilla_proyecto)
   const avance = num(p.porcentaje_avance)
   const tareas = useTareasProyecto(p.id_proyecto)
   const etapas = useEtapas(p.id_proyecto)
   const hitos = useHitos(p.id_proyecto)
   const lista = etapas.data ?? []
   const actual = lista.find((e) => e.nombre_etapa === p.etapa_actual)?.orden_secuencia ?? 1
-  const peso = lista.length ? 100 / lista.length : 0
+  // Mismos pesos que el backend: por horas estimadas si todas las tienen; si no, iguales.
+  const porHoras = lista.length > 0 && lista.every((e) => num(e.horas_estimadas) > 0)
+  const totalHoras = lista.reduce((a, e) => a + num(e.horas_estimadas), 0)
+  const pesos = lista.map((e) => (porHoras ? (num(e.horas_estimadas) / totalHoras) * 100 : 100 / lista.length))
+  const pisos = pesos.map((_, i) => pesos.slice(0, i).reduce((a, w) => a + w, 0))
   const pct = (n: number) => Math.round(n * 10) / 10
+  // En un conjunto, las listas traen también las de sus subproyectos: solo cuentan las propias.
   const conteo = (orden: number) => {
-    const deEtapa = tareas.data?.filter((t) => t.orden_etapa === orden) ?? []
-    const suyos = hitos.data?.filter((h) => h.orden_etapa === orden) ?? []
+    const deEtapa = tareas.data?.filter((t) => t.id_proyecto === p.id_proyecto && t.orden_etapa === orden) ?? []
+    const suyos = hitos.data?.filter((h) => h.id_proyecto === p.id_proyecto && h.orden_etapa === orden) ?? []
     return {
       total: deEtapa.length, hechas: deEtapa.filter((t) => t.estado === 'Finalizado').length,
       hitos: suyos.length, aprobados: suyos.filter((h) => h.estado_hito === 'Aprobado').length,
@@ -195,8 +229,8 @@ function Header({ p }: { p: Detalle }) {
         title={p.nombre_proyecto}
         description={undefined}
         actions={<>
-          {gestiona && !p.es_conjunto && !isFinal(p.estado_proyecto) && (
-            <Button icon={<RefreshCw className="size-4" />} onClick={() => setCiclo(true)}>Actualizar ciclo</Button>
+          {gestiona && !isFinal(p.estado_proyecto) && (
+            <Button icon={<RefreshCw className="size-4" />} onClick={() => setCiclo(true)}>{p.es_conjunto ? 'Cambiar etapa' : 'Actualizar ciclo'}</Button>
           )}
           {gestiona && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Editar</Button>}
           {esAdmin && (
@@ -208,21 +242,67 @@ function Header({ p }: { p: Detalle }) {
       <div className="-mt-3 mb-4 flex flex-wrap items-center gap-3">
         {p.es_conjunto ? <ConjuntoBadge /> : <DepartamentoBadge value={p.departamento} />}
         {equipoTrabajo && (
-          <Link to={`/equipos-trabajo/${equipoTrabajo.id_equipo_trabajo}`} title="Equipo de trabajo"
+          <Link to={`/equipos-trabajo/${equipoTrabajo.id_equipo_trabajo}`} title="Línea de negocio"
             className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-0.5 text-xs font-medium hover:border-brand hover:text-brand">
             <span className="size-2 rounded-full" style={{ background: equipoTrabajo.color }} aria-hidden />{equipoTrabajo.nombre}
           </Link>
         )}
         <EtiquetasList etiquetas={p.etiquetas} />
+        {plantillaUsada && <span className="text-xs text-muted" title="Plantilla de fases con la que se creó">Plantilla «{plantillaUsada.nombre}»</span>}
         <EstadoBadge value={p.estado_proyecto} />
-        <SemaforoBadge value={p.semaforo} />
-        {p.semaforo_motivo && <span className="text-sm text-muted">{p.semaforo_motivo}</span>}
+        <span className="inline-flex items-center gap-1.5 text-sm" title={p.semaforo_motivo ?? undefined}>
+          <span className="text-muted">Plazo</span><SemaforoBadge value={p.semaforo} />
+        </span>
+        <span className="inline-flex items-center gap-1.5 text-sm" title={p.semaforo_costo_motivo ?? undefined}>
+          <span className="text-muted">Costo</span>{p.semaforo_costo ? <SemaforoBadge value={p.semaforo_costo} /> : <span className="text-muted">sin medir</span>}
+        </span>
+        {p.fecha_proyectada && (
+          <span className={cn('text-sm', p.fecha_comprometida && p.fecha_proyectada > p.fecha_comprometida ? 'text-danger' : 'text-muted')}
+            title="Fin proyectado por la ruta crítica de sus tareas">
+            Fin proyectado {formatDate(p.fecha_proyectada)}
+          </span>
+        )}
       </div>
+      {(p.semaforo_motivo || p.semaforo_costo_motivo) && (
+        <p className="-mt-2 mb-4 text-sm text-muted">
+          {p.semaforo_motivo}{p.semaforo_motivo && p.semaforo_costo_motivo && ' · '}{p.semaforo_costo_motivo}
+        </p>
+      )}
 
-      {p.es_conjunto ? <Subproyectos p={p} /> : (
+      {p.es_conjunto ? <>
+        {lista.length > 0 && (
+          <Card className="mb-6 p-5">
+            <p className="mb-3 text-sm font-medium">Etapa del proyecto general <span className="font-normal text-muted">· la avanza su líder; el avance y el estatus vienen de los subproyectos</span></p>
+            <ol className="grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+              {lista.map((e, i) => {
+                const esActual = e.orden_secuencia === actual
+                const hecha = e.orden_secuencia < actual || (esActual && p.estado_proyecto === 'Completado')
+                const { total, hechas, hitos: nHitos, aprobados } = conteo(e.orden_secuencia)
+                return (
+                  <li key={e.id_etapa} aria-current={esActual ? 'step' : undefined}
+                    className={cn('rounded-lg border px-3 py-2', esActual ? 'border-brand bg-brand-soft' : 'border-border')}>
+                    <p className="flex items-center gap-1 text-xs text-muted tabular-nums">
+                      {hecha && <Check className="size-3.5 text-ok" aria-label="Completada" />}{i + 1}
+                    </p>
+                    <p className={cn('text-sm', esActual ? 'font-semibold' : 'font-medium', !esActual && !hecha && 'text-muted')}>{e.nombre_etapa}</p>
+                    {(total > 0 || nHitos > 0) && (
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted tabular-nums">
+                        {total > 0 && <span>{hechas}/{total} tareas generales</span>}
+                        <ContadorHitos total={nHitos} aprobados={aprobados} />
+                      </p>
+                    )}
+                    {esActual && e.descripcion && <p className="mt-1 text-xs text-muted">{e.descripcion}</p>}
+                  </li>
+                )
+              })}
+            </ol>
+          </Card>
+        )}
+        <Subproyectos p={p} />
+      </> : (
         <Card className="mb-6 p-5">
           <div className="mb-2 flex items-baseline justify-between gap-3 text-sm">
-            <span className="font-medium">Avance del proyecto {lista.length > 0 && <span className="font-normal text-muted">· cada etapa vale {pct(peso)} %, según sus tareas finalizadas</span>}</span>
+            <span className="font-medium">Avance del proyecto {lista.length > 0 && <span className="font-normal text-muted">· {porHoras ? 'cada etapa pesa según sus horas' : `cada etapa vale ${pct(100 / lista.length)} %`}; las tareas, por sus horas (iniciada 50 %, finalizada 100 %)</span>}</span>
             <span className="font-semibold tabular-nums">{Math.round(avance)} %</span>
           </div>
           <ProgressBar label="Avance del proyecto" value={avance} tone={avanceTone[p.estado_proyecto] ?? 'brand'} />
@@ -235,7 +315,7 @@ function Header({ p }: { p: Detalle }) {
                 <li key={e.id_etapa} aria-current={esActual ? 'step' : undefined}
                   className={cn('rounded-lg border px-3 py-2', esActual ? 'border-brand bg-brand-soft' : 'border-border')}>
                   <p className="flex items-center gap-1 text-xs text-muted tabular-nums">
-                    {hecha && <Check className="size-3.5 text-ok" aria-label="Completada" />}{i + 1} · {pct(peso * i)}–{pct(peso * (i + 1))} %
+                    {hecha && <Check className="size-3.5 text-ok" aria-label="Completada" />}{i + 1} · {pct(pisos[i])}–{pct(pisos[i] + pesos[i])} %
                   </p>
                   <p className={cn('text-sm', esActual ? 'font-semibold' : 'font-medium', !esActual && !hecha && 'text-muted')}>{e.nombre_etapa}</p>
                   {(total > 0 || nHitos > 0) && (
@@ -333,22 +413,29 @@ function AgregarDepartamentoModal({ p, opciones, onClose }: {
   const personas = useUsuarios({ activo: true })
   const [departamento, setDepartamento] = useState<DepartamentoProyecto | ''>(opciones[0] ?? '')
   const [lider, setLider] = useState('')
+  const plantillas = usePlantillasProyecto(departamento || null)
+  const [plantilla, setPlantilla] = useState('')
+  const elegida = plantillas.data?.find((x) => String(x.id_plantilla_proyecto) === plantilla) ?? plantillas.data?.find((x) => x.es_base)
   const lideres = (personas.data ?? []).filter((u) => u.tipo_recurso !== 'Activo')
     .sort((a, b) => Number(b.departamento === departamento) - Number(a.departamento === departamento))
 
   return (
     <Modal open onClose={onClose} title="Agregar departamento"
-      description="Su subproyecto toma la descripción y las fechas del conjunto, y las etapas de su departamento."
+      description="Su subproyecto toma la descripción y las fechas del conjunto, y las fases de la plantilla que elijas."
       footer={<>
         <Button onClick={onClose} disabled={agregar.isPending}>Cancelar</Button>
         <Button variant="primary" loading={agregar.isPending} disabled={!departamento || !lider}
-          onClick={() => departamento && agregar.mutate({ departamento, lider_id: Number(lider) }, {
+          onClick={() => departamento && agregar.mutate({ departamento, lider_id: Number(lider), id_plantilla: elegida?.id_plantilla_proyecto ?? null }, {
             onSuccess: () => { toast.success(`${departamento} se sumó al proyecto`); onClose() },
           })}>Agregar</Button>
       </>}>
       <div className="space-y-4">
-        <SelectField label="Departamento" required value={departamento} onChange={(e) => setDepartamento(e.target.value as DepartamentoProyecto)}>
+        <SelectField label="Departamento" required value={departamento} onChange={(e) => { setDepartamento(e.target.value as DepartamentoProyecto); setPlantilla('') }}>
           {opciones.map((d) => <option key={d}>{d}</option>)}
+        </SelectField>
+        <SelectField label="Plantilla de fases" value={String(elegida?.id_plantilla_proyecto ?? '')} onChange={(e) => setPlantilla(e.target.value)}
+          disabled={!plantillas.data} hint={elegida && `${elegida.etapas.length} fases: ${elegida.etapas.map((e) => e.nombre).join(' → ')}`}>
+          {plantillas.data?.map((x) => <option key={x.id_plantilla_proyecto} value={x.id_plantilla_proyecto}>{x.nombre}{x.es_base ? ' (base)' : ''}</option>)}
         </SelectField>
         <SelectField label="Líder del subproyecto" required value={lider} onChange={(e) => setLider(e.target.value)}>
           <option value="">Selecciona…</option>
@@ -376,6 +463,10 @@ function TareasTab({ p, idTareaInicial }: { p: Detalle; idTareaInicial: number |
   const [orden, setOrden] = useState<number | 'todas'>(() =>
     esConjunto || !new URLSearchParams(window.location.search).get('vista') ? 'todas' : actual.orden)
   const [parte, setParte] = useState<string>('todas')
+  // Quién la realiza: todas, la DTI o un proveedor (id). Solo se ofrece si hay tareas de algún proveedor.
+  const [realiza, setRealiza] = useState('')
+  const proveedores = [...new Map((q.data ?? []).flatMap((t) => t.id_proveedor != null ? [[t.id_proveedor, t.nombre_proveedor ?? '']] as const : [])).entries()]
+  const realizaOk = (t: Tarea) => !realiza || (realiza === 'dti' ? t.id_proveedor == null : t.id_proveedor === Number(realiza))
   const partes = ['todas', 'General', ...p.subproyectos.flatMap((s) => s.departamento ? [s.departamento] : [])]
   const subproyectoDe = new Map(p.subproyectos.map((s) => [s.id_proyecto, s]))
   const [creando, setCreando] = useState(false)
@@ -398,7 +489,8 @@ function TareasTab({ p, idTareaInicial }: { p: Detalle; idTareaInicial: number |
     setParams((prev) => { const n = new URLSearchParams(prev); n.delete('tarea'); return n }, { replace: true })
   }
 
-  const lista = q.data?.filter((t) => esConjunto ? parte === 'todas' || parteTarea(t) === parte : orden === 'todas' || t.orden_etapa === orden) ?? []
+  const lista = q.data?.filter((t) => realizaOk(t)
+    && (esConjunto ? parte === 'todas' || parteTarea(t) === parte : orden === 'todas' || t.orden_etapa === orden)) ?? []
   // Estimado vs. real de las tareas finalizadas que ya tienen horas reales.
   const conReales = lista.filter((t) => t.estado === 'Finalizado' && t.horas_reales != null)
   const finalizadas = lista.filter((t) => t.estado === 'Finalizado').length
@@ -463,6 +555,13 @@ function TareasTab({ p, idTareaInicial }: { p: Detalle; idTareaInicial: number |
               )
             })}
           </div>
+        )}
+        {proveedores.length > 0 && (
+          <FilterSelect label="Quién la realiza" value={realiza} onChange={setRealiza}>
+            <option value="">Todos realizan</option>
+            <option value="dti">Equipo de la DTI</option>
+            {proveedores.map(([id, nombre]) => <option key={id} value={id}>Proveedor: {nombre}</option>)}
+          </FilterSelect>
         )}
         {gestiona && !cerrado && (
           <Button variant="primary" size="sm" className="ml-auto" icon={<Plus className="size-4" />} onClick={() => setCreando(true)}>
@@ -554,10 +653,14 @@ function Resumen({ p, onVerHitos }: { p: Detalle; onVerHitos: () => void }) {
   const lider = usuarios.get(p.lider_id)
   const po = p.product_owner_id != null ? usuarios.get(p.product_owner_id) : undefined
   const areaPO = p.product_owner_id_area != null ? areas.get(p.product_owner_id_area) : undefined
+  // Una empresa puede venir con varias áreas: se muestran agrupadas.
+  const impactoPorEmpresa = new Map<number, Detalle['empresas_impactadas']>()
+  for (const e of p.empresas_impactadas) impactoPorEmpresa.set(e.id_empresa, [...impactoPorEmpresa.get(e.id_empresa) ?? [], e])
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-6 lg:col-span-2">
+        <EstatusCard p={p} />
         <Card>
           <CardHeader title="Descripción" />
           <div className="space-y-5 p-5">
@@ -576,24 +679,28 @@ function Resumen({ p, onVerHitos }: { p: Detalle; onVerHitos: () => void }) {
           </div>
         </Card>
 
-        <CostoProyectoCard idProyecto={p.id_proyecto} conjunto={p.es_conjunto} />
 
         <Card>
-          <CardHeader title="Empresas impactadas" subtitle={`${p.empresas_impactadas.length} en total`} />
+          <CardHeader title="Empresas impactadas"
+            subtitle={`${impactoPorEmpresa.size} ${impactoPorEmpresa.size === 1 ? 'empresa' : 'empresas'} · ${p.empresas_impactadas.length} ${p.empresas_impactadas.length === 1 ? 'área' : 'áreas'}`} />
           {p.empresas_impactadas.length === 0 ? (
             <p className="p-5 text-sm text-muted">No se registraron empresas impactadas.</p>
           ) : (
             <ul className="divide-y divide-border">
-              {p.empresas_impactadas.map((e) => (
-                <li key={e.id_empresa} className="flex flex-wrap items-start justify-between gap-2 px-5 py-3">
-                  <div>
-                    <p className="text-sm font-medium">
-                      {empresas.get(e.id_empresa)?.nombre_empresa ?? `Empresa #${e.id_empresa}`}
-                      {e.id_area !== null && <span className="font-normal text-muted"> · {areas.get(e.id_area)?.nombre_area ?? `Área #${e.id_area}`}</span>}
-                    </p>
-                    {e.notas_impacto && <p className="mt-0.5 text-sm text-muted">{e.notas_impacto}</p>}
-                  </div>
-                  <ImpactoBadge value={e.nivel_impacto} />
+              {[...impactoPorEmpresa].map(([idEmpresa, filas]) => (
+                <li key={idEmpresa} className="px-5 py-3">
+                  <p className="text-sm font-medium">{empresas.get(idEmpresa)?.nombre_empresa ?? `Empresa #${idEmpresa}`}</p>
+                  <ul className="mt-1.5 space-y-2">
+                    {filas.map((e) => (
+                      <li key={e.id_area ?? 'sin-area'} className="flex flex-wrap items-start justify-between gap-2 border-l-2 border-border pl-3">
+                        <div>
+                          <p className="text-sm">{e.id_area !== null ? areas.get(e.id_area)?.nombre_area ?? `Área #${e.id_area}` : <span className="text-muted">Sin área</span>}</p>
+                          {e.notas_impacto && <p className="mt-0.5 text-sm text-muted">{e.notas_impacto}</p>}
+                        </div>
+                        <ImpactoBadge value={e.nivel_impacto} />
+                      </li>
+                    ))}
+                  </ul>
                 </li>
               ))}
             </ul>

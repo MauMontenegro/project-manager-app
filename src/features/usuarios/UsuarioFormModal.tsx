@@ -3,7 +3,7 @@ import { Controller, useForm, type UseFormRegisterReturn } from 'react-hook-form
 import {
   Building, Check, CircleCheck, Circle, CodeXml, Crown, Mail, Plus, Server, Sparkles, UserRound, Workflow,
 } from 'lucide-react'
-import { useCreatePuesto, useCreateUsuario, usePuestos, useSkills, useUpdateUsuario, useUsuarios } from '@/api/hooks'
+import { useCreatePuesto, useCreateUsuario, useProveedores, usePuestos, useSkills, useUpdateUsuario, useUsuarios } from '@/api/hooks'
 import { usePermisos } from '@/auth/AuthProvider'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -31,7 +31,7 @@ interface FormValues {
   capacidad_horas_semanales: string
   porcentaje_proyectos: string
   costo_hora: string
-  proveedor: string
+  id_proveedor: string
   fecha_fin_contrato: string
   activo: boolean
 }
@@ -71,6 +71,9 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
   const update = useUpdateUsuario()
   const mutation = editing ? update : create
   const puestos = usePuestos()
+  // Activos, más el actual aunque se haya desactivado (para no perderlo al editar).
+  const proveedores = useProveedores()
+  const opcionesProveedor = (proveedores.data ?? []).filter((p) => p.activo || p.id_proveedor === usuario?.id_proveedor)
   const catalogo = useSkills()
   const personas = useUsuarios({ activo: true })
   const departamentos = DEPARTAMENTOS.filter((d) => permisos.gestionaDepartamento(d))
@@ -89,7 +92,7 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
     capacidad_horas_semanales: usuario ? String(Number(usuario.capacidad_horas_semanales)) : '40',
     porcentaje_proyectos: usuario ? String(Number(usuario.porcentaje_proyectos)) : '100',
     costo_hora: usuario?.costo_hora ? String(Number(usuario.costo_hora)) : '',
-    proveedor: usuario?.proveedor ?? '', fecha_fin_contrato: usuario?.fecha_fin_contrato ?? '',
+    id_proveedor: usuario?.id_proveedor != null ? String(usuario.id_proveedor) : '', fecha_fin_contrato: usuario?.fecha_fin_contrato ?? '',
     activo: usuario?.activo ?? true,
     ...base,
   })
@@ -131,7 +134,7 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
     { ok: v.nombre.trim() !== '', label: esActivo ? 'Nombre del activo' : 'Nombre' },
     ...(!esActivo ? [{ ok: /^\S+@\S+\.\S+$/.test(v.correo.trim()), label: 'Correo' }, { ok: v.id_puesto !== '', label: 'Puesto' }] : []),
     { ok: v.departamento !== '', label: 'Departamento' },
-    ...(v.tipo_recurso === 'Externo' ? [{ ok: v.proveedor.trim() !== '', label: 'Proveedor' }] : []),
+    ...(v.tipo_recurso === 'Externo' ? [{ ok: v.id_proveedor !== '', label: 'Proveedor' }] : []),
     { ok: v.capacidad_horas_semanales !== '', label: 'Capacidad' },
   ]
 
@@ -149,7 +152,7 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
       skills: f.skills,
       capacidad_horas_semanales: f.capacidad_horas_semanales,
       porcentaje_proyectos: f.porcentaje_proyectos,
-      proveedor: f.tipo_recurso === 'Externo' ? emptyToNull(f.proveedor) : null,
+      id_proveedor: f.tipo_recurso === 'Externo' && f.id_proveedor ? Number(f.id_proveedor) : null,
       fecha_fin_contrato: f.tipo_recurso === 'Externo' ? emptyToNull(f.fecha_fin_contrato) : null,
       activo: f.activo,
       // Solo quien puede verlos envía rol y costo: omitirlos evita borrarlos sin querer.
@@ -235,9 +238,13 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
             </div>
             {v.tipo_recurso === 'Externo' && (
               <div className="animate-fade-in grid gap-4 sm:grid-cols-2">
-                <TextField label="Proveedor" required maxLength={150} placeholder="Empresa que provee el recurso"
-                  error={errors.proveedor?.message}
-                  {...register('proveedor', { validate: (x) => x.trim() !== '' || 'Obligatorio' })} />
+                {/* key: remonta el select al llegar las opciones para mostrar el valor precargado. */}
+                <SelectField key={`pv-${opcionesProveedor.length}`} label="Proveedor" required error={errors.id_proveedor?.message}
+                  hint={opcionesProveedor.length === 0 ? 'Aún no hay proveedores: regístralos en Configuración → Proveedores.' : 'Empresa que provee el recurso (Configuración → Proveedores).'}
+                  {...register('id_proveedor', { validate: (x) => v.tipo_recurso !== 'Externo' || x !== '' || 'Obligatorio' })}>
+                  <option value="">Selecciona…</option>
+                  {opcionesProveedor.map((p) => <option key={p.id_proveedor} value={p.id_proveedor}>{p.nombre}{p.activo ? '' : ' (inactivo)'}</option>)}
+                </SelectField>
                 <TextField type="date" label="Fin de contrato" hint="Se avisa en su ficha 30 días antes." {...register('fecha_fin_contrato')} />
               </div>
             )}
@@ -397,6 +404,7 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
 
         <Vista v={v} puesto={puestos.data?.find((p) => String(p.id_puesto) === v.id_puesto)?.nombre_puesto}
           jefe={jefes.find((p) => String(p.id_usuario) === v.id_jefe)?.nombre} planificable={planificable}
+          proveedor={opcionesProveedor.find((p) => String(p.id_proveedor) === v.id_proveedor)?.nombre}
           costo={permisos.veCostos ? v.costo_hora : ''} pendientes={pendientes} />
       </div>
     </Modal>
@@ -500,8 +508,8 @@ function PuestoField({ reg, error, puestos, puedeCrear, onCreado }: {
 }
 
 /** Vista previa en vivo: cómo aparecerá el recurso y qué falta para guardarlo. */
-function Vista({ v, puesto, jefe, planificable, costo, pendientes }: {
-  v: FormValues; puesto?: string; jefe?: string; planificable: number; costo: string
+function Vista({ v, puesto, jefe, proveedor, planificable, costo, pendientes }: {
+  v: FormValues; puesto?: string; jefe?: string; proveedor?: string; planificable: number; costo: string
   pendientes: Array<{ ok: boolean; label: string }>
 }) {
   const faltan = pendientes.filter((p) => !p.ok).length
@@ -523,7 +531,7 @@ function Vista({ v, puesto, jefe, planificable, costo, pendientes }: {
           </div>
           <dl className="mt-4 space-y-2 border-t border-border pt-3 text-xs">
             {v.tipo_recurso !== 'Activo' && <Dato label="Reporta a" value={jefe ?? 'Nadie'} />}
-            {v.tipo_recurso === 'Externo' && <Dato label="Proveedor" value={v.proveedor || '—'} />}
+            {v.tipo_recurso === 'Externo' && <Dato label="Proveedor" value={proveedor ?? '—'} />}
             <Dato label="Para proyectos" value={`${fmtHoras(planificable)} / sem`} />
             {costo && <Dato label="Costo" value={`$${Number(costo).toLocaleString('es-MX')} / h`} />}
           </dl>

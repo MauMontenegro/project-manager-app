@@ -32,7 +32,7 @@ export const semaforoTone: Record<Semaforo, Tone> = { Verde: 'ok', Amarillo: 'wa
 export const SemaforoBadge = ({ value }: { value: Semaforo }) => <Badge tone={semaforoTone[value]} dot>{value}</Badge>
 
 const estadoTone: Record<EstadoProyecto, Tone> = {
-  'Sin Iniciar': 'neutral', Activo: 'brand', 'En Revisión': 'info', Pausado: 'warn', Bloqueado: 'danger',
+  'Sin Iniciar': 'neutral', Activo: 'brand', 'En Revisión': 'info', Pausado: 'warn',
   Cancelado: 'danger', Completado: 'ok',
 }
 export const EstadoBadge = ({ value }: { value: EstadoProyecto }) => <Badge tone={estadoTone[value]} dot>{value}</Badge>

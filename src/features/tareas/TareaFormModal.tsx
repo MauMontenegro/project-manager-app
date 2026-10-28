@@ -2,8 +2,8 @@ import { useId, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { AlertTriangle, Info, Trash2 } from 'lucide-react'
 import {
-  useAsignaciones, useBloqueos, useCapacidad, useCreateTarea, useDeleteTarea, useEtapas, useInvolucrados, useTareasProyecto,
-  useUpdateTarea,
+  useAsignaciones, useBloqueos, useCapacidad, useContratosProyecto, useCreateTarea, useDeleteTarea, useEtapas, useInvolucrados,
+  useTareasProyecto, useUpdateTarea,
 } from '@/api/hooks'
 import { useUsuarioMap } from '@/api/lookups'
 import { Badge } from '@/components/ui/Badge'
@@ -23,6 +23,8 @@ interface FormValues {
   descripcion: string
   id_etapa: string
   id_usuario: string
+  /** Vacío: la realiza la DTI. */
+  id_proveedor: string
   horas_asignadas: string
   fecha_inicio: string
   fecha_fin: string
@@ -31,7 +33,7 @@ interface FormValues {
 }
 
 /** Crea una tarea o, si recibe `tarea`, la edita. Solo para quien gestiona el proyecto. En un conjunto es una
- * tarea propia (general): sin etapa ni presupuesto. */
+ * tarea propia (general): etapa opcional (de las del conjunto) y sin presupuesto. */
 export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
   proyecto: ProyectoDetalle
   tarea?: Tarea
@@ -74,6 +76,12 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
   })
 
   const etapas = useEtapas(proyecto.id_proyecto)
+  // Proveedores con contrato en el proyecto (en un subproyecto, los del conjunto): pueden realizar tareas.
+  const contratos = useContratosProyecto(proyecto.id_proyecto)
+  const proveedores = [...new Map([
+    ...(contratos.data ?? []).map((c) => [c.id_proveedor, c.nombre_proveedor] as const),
+    ...(tarea?.id_proveedor != null ? [[tarea.id_proveedor, tarea.nombre_proveedor ?? `Proveedor #${tarea.id_proveedor}`] as const] : []),
+  ])]
   const asignaciones = useAsignaciones(proyecto.id_proyecto)
   const involucrados = useInvolucrados(proyecto.id_proyecto)
   const { map: usuarios } = useUsuarioMap()
@@ -91,6 +99,7 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
       descripcion: tarea?.descripcion ?? '',
       id_etapa: String(tarea?.id_etapa ?? idEtapaInicial ?? ''),
       id_usuario: tarea ? String(tarea.id_usuario) : '',
+      id_proveedor: tarea?.id_proveedor != null ? String(tarea.id_proveedor) : '',
       horas_asignadas: tarea ? String(num(tarea.horas_asignadas)) : '',
       fecha_inicio: tarea?.fecha_inicio ?? '',
       fecha_fin: tarea?.fecha_fin ?? '',
@@ -100,7 +109,9 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
   })
   const inicio = watch('fecha_inicio')
   const horas = Number(watch('horas_asignadas') || 0)
-  const [idUsuario, fin] = watch(['id_usuario', 'fecha_fin'])
+  const [idUsuario, fin, idProveedor] = watch(['id_usuario', 'fecha_fin', 'id_proveedor'])
+  // Trabajo de un proveedor: se paga por contrato, sin horas (no consume capacidad ni presupuesto).
+  const deProveedor = idProveedor !== ''
   // Retrasar la fecha límite de una tarea existente exige motivo (y, si aplica, el bloqueo que lo causó).
   const retrasa = !!tarea && !!fin && fin > tarea.fecha_fin
   const bloqueosCausa = useBloqueos({ id_tarea: tarea?.id_tarea, limit: 50 }, retrasa).data ?? []
@@ -119,9 +130,10 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
     const body = {
       titulo: v.titulo.trim(),
       descripcion: emptyToNull(v.descripcion.trim()),
-      id_etapa: esConjunto ? null : Number(v.id_etapa),
+      id_etapa: v.id_etapa ? Number(v.id_etapa) : null,
       id_usuario: Number(v.id_usuario),
-      horas_asignadas: v.horas_asignadas,
+      id_proveedor: v.id_proveedor ? Number(v.id_proveedor) : null,
+      horas_asignadas: v.id_proveedor ? 0 : v.horas_asignadas,
       fecha_inicio: v.fecha_inicio,
       fecha_fin: v.fecha_fin,
       dependencias: [...dependencias],
@@ -142,7 +154,7 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
   return (
     <Modal open onClose={onClose} title={tarea ? 'Editar tarea' : esConjunto ? 'Nueva tarea general' : 'Nueva tarea'}
       description={esConjunto
-        ? 'Tarea del proyecto conjunto que no pertenece a ningún departamento (p. ej. de coordinación). No tiene etapa ni cuenta en el avance, que se consolida de los subproyectos.'
+        ? 'Tarea del proyecto conjunto que no pertenece a ningún departamento (p. ej. de coordinación). Puede ir en una etapa del proyecto general; no cuenta en el avance, que se consolida de los subproyectos.'
         : 'La tarea solo la puede mover la persona asignada o quien gestiona el proyecto. Al finalizarla se actualiza el avance.'}
       footer={<>
         {tarea && (confirmando ? (
@@ -164,8 +176,8 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
           </div>
           <div>
             <dt className="text-xs text-muted">Horas disponibles del presupuesto</dt>
-            <dd className={cn('font-medium tabular-nums', disponibles != null && horas > disponibles && 'text-danger')}>
-              {esConjunto ? 'No consume presupuesto' : disponibles == null ? 'Sin presupuesto (sin límite)'
+            <dd className={cn('font-medium tabular-nums', !deProveedor && disponibles != null && horas > disponibles && 'text-danger')}>
+              {esConjunto ? 'No consume presupuesto' : deProveedor ? 'No consume (la paga el contrato del proveedor)' : disponibles == null ? 'Sin presupuesto (sin límite)'
                 : `${formatHours(Math.max(disponibles - horas, 0))} de ${formatHours(presupuesto)}${horas > 0 ? ` (tras esta tarea)` : ''}`}
             </dd>
           </div>
@@ -173,16 +185,25 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
         <TextField label="Título" required maxLength={200} error={errors.titulo?.message}
           {...register('titulo', { validate: (v) => v.trim() !== '' || 'Obligatorio' })} />
         <TextArea label="Descripción" rows={3} {...register('descripcion')} />
+        {proveedores.length > 0 && (
+          <SelectField key={`pv-${proveedores.length}`} label="¿Quién la realiza?"
+            hint={deProveedor
+              ? 'La persona responsable es su supervisor interno: da seguimiento y la actualiza, porque el proveedor no entra a la app.'
+              : 'Elige un proveedor si el trabajo lo hace él (con contrato en el proyecto).'}
+            {...register('id_proveedor')}>
+            <option value="">Equipo de la DTI</option>
+            {proveedores.map(([id, nombre]) => <option key={id} value={id}>Proveedor: {nombre}</option>)}
+          </SelectField>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           {/* key: remonta el select al llegar las opciones para mostrar el valor precargado. */}
-          {!esConjunto && (
-            <SelectField key={`e-${etapas.data?.length}`} label="Etapa" required error={errors.id_etapa?.message}
-              {...register('id_etapa', { required: 'Obligatorio' })}>
-              <option value="">Selecciona…</option>
-              {etapas.data?.map((e) => <option key={e.id_etapa} value={e.id_etapa}>{e.orden_secuencia}. {e.nombre_etapa}</option>)}
-            </SelectField>
-          )}
-          <SelectField key={`p-${personas.length}-${usuarios.size}`} label="Responsable" required error={errors.id_usuario?.message}
+          <SelectField key={`e-${etapas.data?.length}`} label={esConjunto ? 'Etapa del proyecto general' : 'Etapa'} required={!esConjunto}
+            error={errors.id_etapa?.message} {...register('id_etapa', { required: esConjunto ? false : 'Obligatorio' })}>
+            <option value="">{esConjunto ? 'Sin etapa' : 'Selecciona…'}</option>
+            {etapas.data?.map((e) => <option key={e.id_etapa} value={e.id_etapa}>{e.orden_secuencia}. {e.nombre_etapa}</option>)}
+          </SelectField>
+          <SelectField key={`p-${personas.length}-${usuarios.size}`} label={deProveedor ? 'Supervisor interno' : 'Responsable'} required
+            error={errors.id_usuario?.message}
             hint={esConjunto ? 'Líderes y personas asignadas en los subproyectos.'
               : asignaciones.data?.length === 0 ? 'Nadie está asignado: asigna personas al proyecto en Asignaciones.' : undefined}
             {...register('id_usuario', { required: 'Obligatorio' })}>
@@ -190,14 +211,20 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
             {personas.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.id === proyecto.lider_id ? ' (líder)' : ''}</option>)}
           </SelectField>
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <TextField type="number" min={0} max={disponibles ?? undefined} step="0.5" label="Horas asignadas" required
-            error={errors.horas_asignadas?.message}
-            hint={disponibles != null ? `Máximo ${formatHours(Math.max(disponibles, 0))}` : undefined}
-            {...register('horas_asignadas', {
-              required: 'Obligatorio', min: { value: 0, message: 'No puede ser negativo' },
-              validate: (v) => disponibles == null || Number(v) <= disponibles || `Excede el presupuesto: quedan ${formatHours(Math.max(disponibles, 0))}`,
-            })} />
+        <div className={cn('grid gap-4', deProveedor ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}>
+          {!deProveedor && (
+            <TextField type="number" min={0} max={disponibles ?? undefined} step="0.5" label="Horas asignadas" required
+              error={errors.horas_asignadas?.message}
+              hint={disponibles != null ? `Máximo ${formatHours(Math.max(disponibles, 0))}` : undefined}
+              {...register('horas_asignadas', {
+                validate: (v) => {
+                  if (deProveedor) return true
+                  if (v === '') return 'Obligatorio'
+                  if (Number(v) < 0) return 'No puede ser negativo'
+                  return disponibles == null || Number(v) <= disponibles || `Excede el presupuesto: quedan ${formatHours(Math.max(disponibles, 0))}`
+                },
+              })} />
+          )}
           <TextField type="date" label="Inicio" required min={pInicio ?? undefined} max={pFin ?? undefined} error={errors.fecha_inicio?.message}
             {...register('fecha_inicio', { required: 'Obligatorio', validate: dentroDelProyecto })} />
           <TextField type="date" label="Fecha límite" required min={inicio || pInicio || undefined} max={pFin ?? undefined} error={errors.fecha_fin?.message}
@@ -229,7 +256,7 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
             )}
           </div>
         )}
-        {idUsuario && (
+        {idUsuario && !deProveedor && (
           <CargaSemanal idUsuario={Number(idUsuario)} nombre={usuarios.get(Number(idUsuario))?.nombre ?? 'La persona'}
             horas={horas} inicio={inicio} fin={fin} tarea={tarea} />
         )}

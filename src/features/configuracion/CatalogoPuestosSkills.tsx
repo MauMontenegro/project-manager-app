@@ -8,28 +8,26 @@ import { usePermisos } from '@/auth/AuthProvider'
 import { Button, IconButton } from '@/components/ui/Button'
 import { TextField } from '@/components/ui/Field'
 import { EmptyState, ErrorState, FormError, Skeleton } from '@/components/ui/Feedback'
-import { Modal } from '@/components/ui/Modal'
-import { Tabs } from '@/components/ui/Tabs'
+import { Card, CardHeader } from '@/components/ui/Layout'
 import { useToast } from '@/components/ui/Toast'
 import type { SkillCatalogo } from '@/types/api'
 
-type Tab = 'puestos' | 'skills'
-
-/** Catálogos del Equipo: puestos y skills. Editables por Administrador y Gerentes. */
-export function CatalogosModal({ onClose, inicial = 'puestos' }: { onClose: () => void; inicial?: Tab }) {
-  const [tab, setTab] = useState<Tab>(inicial)
+/** Catálogos del Equipo (sección de Configuración): puestos y skills. Editables por Administrador y Gerentes. */
+export function CatalogoPuestosSkills() {
   const puestos = usePuestos()
   const skills = useSkills()
   return (
-    <Modal open onClose={onClose} size="md" title="Catálogos del Equipo" footer={<Button onClick={onClose}>Cerrar</Button>}>
-      <div className="space-y-4">
-        <Tabs label="Catálogos" value={tab} onChange={setTab}
-          tabs={[{ id: 'puestos', label: 'Puestos', count: puestos.data?.length }, { id: 'skills', label: 'Skills', count: skills.data?.length }]} />
-        <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-          {tab === 'puestos' ? <PuestosPanel /> : <SkillsPanel />}
-        </div>
-      </div>
-    </Modal>
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card className="h-fit">
+        <CardHeader title={`Puestos${puestos.data ? ` (${puestos.data.length})` : ''}`} subtitle="Puesto de cada persona en la DTI" />
+        <div className="p-5"><PuestosPanel /></div>
+      </Card>
+      <Card className="h-fit">
+        <CardHeader title={`Skills${skills.data ? ` (${skills.data.length})` : ''}`}
+          subtitle="Se crean al asignarlos a una persona; aquí se renombran, fusionan o eliminan" />
+        <div className="p-5"><SkillsPanel /></div>
+      </Card>
+    </div>
   )
 }
 

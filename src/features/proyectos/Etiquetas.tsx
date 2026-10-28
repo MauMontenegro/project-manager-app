@@ -26,6 +26,72 @@ export function EtiquetasList({ etiquetas, className }: { etiquetas: Etiqueta[];
   )
 }
 
+/** Para tablas: un botón compacto («3 etiquetas») que despliega la lista. El panel es `fixed` para que no lo recorte
+ * el scroll de la tabla; se cierra al hacer clic fuera, con Escape o al desplazar. */
+export function EtiquetasDropdown({ etiquetas }: { etiquetas: Etiqueta[] }) {
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
+  const boton = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const panelId = useId()
+
+  useEffect(() => {
+    if (!pos) return
+    const cerrar = () => setPos(null)
+    const fuera = (e: MouseEvent) => {
+      if (!panel.current?.contains(e.target as Node) && !boton.current?.contains(e.target as Node)) cerrar()
+    }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { cerrar(); boton.current?.focus() } }
+    document.addEventListener('mousedown', fuera)
+    document.addEventListener('keydown', esc)
+    window.addEventListener('scroll', cerrar, true)
+    window.addEventListener('resize', cerrar)
+    return () => {
+      document.removeEventListener('mousedown', fuera)
+      document.removeEventListener('keydown', esc)
+      window.removeEventListener('scroll', cerrar, true)
+      window.removeEventListener('resize', cerrar)
+    }
+  }, [pos])
+
+  if (!etiquetas.length) return <span className="text-xs text-muted">—</span>
+  const alternar = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    const r = boton.current!.getBoundingClientRect()
+    setPos((p) => (p ? null : { top: r.bottom + 4, left: Math.min(r.left, window.innerWidth - 232) }))
+  }
+
+  return (
+    <>
+      <button ref={boton} type="button" aria-expanded={!!pos} aria-controls={panelId} onClick={alternar}
+        aria-label={`Etiquetas: ${etiquetas.map((e) => e.nombre).join(', ')}`}
+        className={cn('inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs whitespace-nowrap text-muted hover:bg-surface-2 hover:text-fg',
+          pos && 'bg-surface-2 text-fg')}>
+        <span className="flex -space-x-0.5" aria-hidden>
+          {etiquetas.slice(0, 3).map((e) => (
+            <span key={e.id_etiqueta} className="size-2 rounded-full ring-1 ring-surface" style={{ backgroundColor: e.color }} />
+          ))}
+        </span>
+        {etiquetas.length === 1 ? etiquetas[0].nombre : `${etiquetas.length} etiquetas`}
+        <ChevronDown className={cn('size-3.5 transition-transform', pos && 'rotate-180')} aria-hidden />
+      </button>
+      {pos && (
+        <div ref={panel} id={panelId} role="dialog" aria-label="Etiquetas del proyecto" onClick={(e) => e.stopPropagation()}
+          style={{ top: pos.top, left: pos.left }}
+          className="fixed z-30 max-h-64 w-56 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg">
+          <ul>
+            {etiquetas.map((e) => (
+              <li key={e.id_etiqueta} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm">
+                <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: e.color }} aria-hidden />
+                <span className="truncate">{e.nombre}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+}
+
 export const DepartamentoBadge = ({ value }: { value: DepartamentoProyecto | null }) =>
   value ? <Badge tone="neutral">{value}</Badge> : <Badge tone="warn">Sin departamento</Badge>
 
