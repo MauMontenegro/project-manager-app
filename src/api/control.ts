@@ -1,15 +1,16 @@
 /** Hooks del control PMO: horas, finanzas, pronóstico, líneas base, cambios, riesgos, estatus, valor, cierre y portafolio. */
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { http } from '@/lib/http'
 import type {
   BusinessCase, BusinessCaseIn, Beneficios, Cambio, CambioIn, CapacidadDepartamento, Cierre, FlujoCaja, Gasto, GastoIn,
   Leccion, LeccionIn, LineaBase, LineasBase, MaterializarIn, Presupuesto, PresupuestoIn, Pronostico, RegistroHoras,
-  ReporteEstatus, ReporteEstatusIn, Riesgo, RiesgoIn, SemanaHoras, SemanaHorasIn, Solicitud, SolicitudIn, SolicitudUpdate,
+  ReporteEstatus, ReporteEstatusIn, ResumenHoras, Riesgo, RiesgoIn, SemanaHoras, SemanaHorasIn, Solicitud, SolicitudIn, SolicitudUpdate,
   ValorGanado,
 } from '@/types/api'
 
 export const keysControl = {
   semanaHoras: (semana: string, id_usuario?: number) => ['horas', 'semana', semana, id_usuario ?? 'yo'] as const,
+  resumenHoras: (desde: string, hasta: string, id_usuario?: number) => ['horas', 'resumen', desde, hasta, id_usuario ?? 'yo'] as const,
   horasTarea: (id: number) => ['horas', 'tarea', id] as const,
   // Bajo 'proyectos': cualquier cambio en tareas o en el proyecto los recalcula.
   presupuesto: (id: number) => ['proyectos', 'presupuesto', id] as const,
@@ -40,6 +41,16 @@ export function useSemanaHoras(semana: string, id_usuario?: number) {
   return useQuery({
     queryKey: keysControl.semanaHoras(semana, id_usuario),
     queryFn: () => http.get<SemanaHoras>('/horas/semana', { semana, id_usuario }),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Lo trabajado en un periodo: horas por día y por tarea, y las tareas finalizadas. Cuelga de 'horas', que también
+ * se invalida al cambiar tareas (finalizar una lo cambia). */
+export function useResumenHoras(desde: string, hasta: string, id_usuario?: number) {
+  return useQuery({
+    queryKey: keysControl.resumenHoras(desde, hasta, id_usuario),
+    queryFn: () => http.get<ResumenHoras>('/horas/resumen', { desde, hasta, id_usuario }),
     placeholderData: keepPreviousData,
   })
 }
@@ -96,6 +107,17 @@ export function useFlujoCaja(id: number, enabled = true) {
 // ---------- Plan ----------
 export function usePronostico(id: number) {
   return useQuery({ queryKey: keysControl.pronostico(id), queryFn: () => http.get<Pronostico>(`/proyectos/${id}/pronostico`) })
+}
+
+/** Pronóstico por tarea de varios proyectos (p. ej. las tarjetas de «Mis tareas»): id_tarea → su proyección.
+ * Comparte caché con `usePronostico`; un proyecto que no se pueda consultar simplemente no aporta datos. */
+export function usePronosticosTareas(ids: number[]) {
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: keysControl.pronostico(id), queryFn: () => http.get<Pronostico>(`/proyectos/${id}/pronostico`), retry: false,
+    })),
+    combine: (rs) => new Map(rs.flatMap((r) => r.data?.tareas.map((t) => [t.id_tarea, t] as const) ?? [])),
+  })
 }
 
 export function useLineasBase(id: number) {
@@ -242,7 +264,10 @@ export function useGuardarSolicitud() {
   return useMutation({
     mutationFn: ({ id_solicitud, ...body }: SolicitudUpdate & { id_solicitud?: number }) =>
       id_solicitud ? http.patch<Solicitud>(`/demanda/${id_solicitud}`, body) : http.post<Solicitud>('/demanda', body as SolicitudIn),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['demanda'] }); qc.invalidateQueries({ queryKey: ['portafolio'] }) },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['demanda'] }); qc.invalidateQueries({ queryKey: ['portafolio'] })
+      qc.invalidateQueries({ queryKey: ['notificaciones'] })
+    },
   })
 }
 

@@ -16,12 +16,13 @@ import { formatDate, formatDateTime, formatHours, num } from '@/lib/format'
 import { ESTADOS_FINALES, parteTarea, type EventoTarea, type Involucrado, type Tarea, type TareaRelacionada } from '@/types/api'
 import { EtiquetasList } from '@/features/proyectos/Etiquetas'
 import { SeguimientoTarea } from '@/features/bloqueos/SeguimientoTarea'
+import { Documentos } from '@/features/documentos/Documentos'
 import { HitosDeTarea } from '@/features/hitos/Hitos'
 import { ProveedorChip } from '@/features/proveedores/ProveedorChip'
 import { origenTarea } from './fechas'
 import { MencionesInput, mencionesEnTexto } from './MencionesInput'
 
-export const tonoEstadoTarea = { Pendiente: 'neutral', 'En progreso': 'brand', 'En revisión': 'warn', Finalizado: 'ok' } as const
+export const tonoEstadoTarea = { Pendiente: 'neutral', 'En progreso': 'info', 'En revisión': 'warn', Finalizado: 'ok' } as const
 
 /** Detalle de una tarea: datos, línea de tiempo (cambios y comentarios) y comentarios con @menciones. */
 export function TareaDetalleModal({ tarea, onEditar, gestiona, irA, onClose }: {
@@ -88,6 +89,12 @@ export function TareaDetalleModal({ tarea, onEditar, gestiona, irA, onClose }: {
         {tarea.id_proyecto != null && <HitosDeTarea tarea={{ ...tarea, id_proyecto: tarea.id_proyecto }} />}
 
         {tarea.id_proyecto != null && <SeguimientoTarea tarea={tarea} gestiona={gestiona ?? !!onEditar} />}
+
+        {tarea.id_proyecto != null && (
+          <Documentos compacto idProyecto={tarea.id_proyecto} idTarea={tarea.id_tarea}
+            puedeSubir={(gestiona ?? !!onEditar) || sesion?.id_usuario === tarea.id_usuario}
+            cerrado={!!tarea.estado_proyecto && ESTADOS_FINALES.includes(tarea.estado_proyecto)} />
+        )}
 
         <section aria-labelledby="actividad-titulo">
           <h3 id="actividad-titulo" className="mb-3 text-sm font-medium">Actividad</h3>

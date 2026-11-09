@@ -1,10 +1,11 @@
 import { useEquipoTrabajoActivo } from '@/features/equipos-trabajo/EquipoTrabajoActivo'
-import { useMemo, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarRange, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useCapacidad, usePuestos, useSkills, useUsuarios } from '@/api/hooks'
 import { Button, IconButton } from '@/components/ui/Button'
 import { FilterSelect } from '@/components/ui/Field'
+import { FiltroMenu } from '@/components/ui/Filtros'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { Card } from '@/components/ui/Layout'
 import { cn } from '@/lib/cn'
@@ -23,11 +24,14 @@ const pico = (semanas: SemanaCapacidad[]) =>
  * Mapa de calor personas × semanas: responde «¿quién está libre y cuándo?».
  * Cada celda muestra el % (el color refuerza, no sustituye, al número).
  */
-export function DisponibilidadTab() {
+export function DisponibilidadTab({ onVisibles, departamento, setDepartamento, skill, setSkill }: {
+  /** Avisa quiénes quedan tras los filtros, para los KPIs de la página. */
+  onVisibles: (ids: number[] | null) => void
+  departamento: string; setDepartamento: (v: string) => void
+  skill: string; setSkill: (v: string) => void
+}) {
   const [offset, setOffset] = useState(0)
   const [semanas, setSemanas] = useState('12')
-  const [departamento, setDepartamento] = useState('')
-  const [skill, setSkill] = useState('')
   const [orden, setOrden] = useState<Orden>('nombre')
   const [hover, setHover] = useState<Hover | null>(null)
 
@@ -52,6 +56,9 @@ export function DisponibilidadTab() {
     else if (orden === 'libre') lista.sort((a, b) => pico(a.semanas) - pico(b.semanas))
     return lista
   }, [capacidad.data, usuarios.data, orden, equipoActivo, miembros]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const idsVisibles = capacidad.data && usuarios.data ? filas.map((f) => f.persona.id_usuario).join(',') : null
+  useEffect(() => { onVisibles(idsVisibles === null ? null : idsVisibles.split(',').filter(Boolean).map(Number)) }, [idsVisibles, onVisibles])
 
   const columnas = capacidad.data?.[0]?.semanas.map((s) => s.inicio) ?? []
   const sobreasignados = columnas.map((_, i) => filas.filter((f) => bandaSemana(f.semanas[i]) === 'sobrecarga').length)
@@ -79,14 +86,10 @@ export function DisponibilidadTab() {
           <FilterSelect label="Horizonte" value={semanas} onChange={setSemanas}>
             {['8', '12', '16', '26'].map((n) => <option key={n} value={n}>{n} semanas</option>)}
           </FilterSelect>
-          <FilterSelect label="Departamento" value={departamento} onChange={setDepartamento}>
-            <option value="">Todos los departamentos</option>
-            {DEPARTAMENTOS.map((d) => <option key={d}>{d}</option>)}
-          </FilterSelect>
-          <FilterSelect label="Skill" value={skill} onChange={setSkill}>
-            <option value="">Cualquier skill</option>
-            {skills.data?.map((s) => <option key={s.id_skill}>{s.nombre}</option>)}
-          </FilterSelect>
+          <FiltroMenu etiqueta="Departamento" value={departamento} onChange={setDepartamento}
+            opciones={DEPARTAMENTOS.map((d) => ({ valor: d, label: d }))} />
+          <FiltroMenu etiqueta="Skill" value={skill} onChange={setSkill} buscar
+            opciones={(skills.data ?? []).map((s) => ({ valor: s.nombre, label: s.nombre }))} />
           <FilterSelect label="Ordenar" value={orden} onChange={(v) => setOrden(v as Orden)}>
             <option value="nombre">Por nombre</option>
             <option value="libre">Más disponibles primero</option>

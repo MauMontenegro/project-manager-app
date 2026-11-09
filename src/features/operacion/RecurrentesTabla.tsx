@@ -48,6 +48,7 @@ export function RecurrentesTabla({ filtro, onCrear }: { filtro: TareasRecurrente
           <option value="activas">Activas</option>
           <option value="pausadas">Pausadas</option>
         </FilterSelect>
+        <Button className="ml-auto" variant="primary" icon={<Plus className="size-4" />} onClick={onCrear}>Nueva tarea recurrente</Button>
       </div>
       {q.isPending ? <div className="space-y-3 p-4"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>
         : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
@@ -71,7 +72,7 @@ export function RecurrentesTabla({ filtro, onCrear }: { filtro: TareasRecurrente
                       <EtiquetasList etiquetas={r.etiquetas} className="mt-1.5" />
                     </Td>
                     <Td className="whitespace-nowrap">{usuarios.get(r.id_usuario)?.nombre ?? '—'}</Td>
-                    <Td><Badge tone="info"><Repeat className="size-3" aria-hidden />{r.frecuencia}</Badge></Td>
+                    <Td><Badge tone="info">{r.frecuencia}</Badge></Td>
                     <Td className="text-right whitespace-nowrap tabular-nums">{formatHours(r.horas_por_periodo)}</Td>
                     <Td className="whitespace-nowrap text-muted">{formatDate(r.fecha_inicio)} – {r.fecha_fin ? formatDate(r.fecha_fin) : 'sin fin'}</Td>
                     <Td className="text-right tabular-nums">{r.tareas_abiertas}</Td>

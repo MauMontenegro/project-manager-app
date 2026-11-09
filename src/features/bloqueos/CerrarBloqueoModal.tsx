@@ -15,18 +15,18 @@ export function CerrarBloqueoModal({ bloqueo, onClose }: { bloqueo: Bloqueo; onC
 
   return (
     <ConfirmDialog
-      open title="Resolver bloqueo" confirmLabel="Marcar como resuelto" loading={mutation.isPending}
+      open title="Reanudar tarea" confirmLabel="Cerrar pausa" loading={mutation.isPending}
       error={mutation.error} onClose={onClose}
       onConfirm={() => mutation.mutate(
         { id: bloqueo.id_bloqueo, fecha_fin_bloqueo: localToISO(fin), nota_resolucion: nota.trim() || null },
-        { onSuccess: (b) => { toast.success(`Bloqueo resuelto: ${formatDiasHabiles(b.dias_impacto)} (${Number(b.horas_impacto)} h)`); onClose() } },
+        { onSuccess: (b) => { toast.success(`Pausa cerrada: ${formatDiasHabiles(b.dias_impacto)} (${Number(b.horas_impacto)} h)`); onClose() } },
       )}
     >
       <p>
         {bloqueo.titulo_tarea ? <>«{bloqueo.titulo_tarea}» · </> : null}{bloqueo.causa_raiz}. Lleva {formatDiasHabiles(bloqueo.dias_impacto)}.
-        Al resolverlo se fija su duración en tiempo hábil.
+        Al cerrarla se fija su duración en tiempo hábil.
       </p>
-      <TextField type="datetime-local" label="Resuelto el" value={fin} min={isoToLocal(bloqueo.fecha_inicio_bloqueo)}
+      <TextField type="datetime-local" label="Reanudada el" value={fin} min={isoToLocal(bloqueo.fecha_inicio_bloqueo)}
         onChange={(e) => setFin(e.target.value)} />
       <TextArea label="¿Cómo se resolvió?" rows={2} maxLength={2000} value={nota} onChange={(e) => setNota(e.target.value)} />
     </ConfirmDialog>

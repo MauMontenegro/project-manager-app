@@ -35,9 +35,9 @@ export default function EquipoTrabajoDetalle() {
   const capacidad = useCapacidad({ semanas: 1 }, !!e)
   const cargaDe = new Map(capacidad.data?.map((c) => [c.id_usuario, c.semanas[0]]))
 
-  if (equipos.isPending) return <Spinner label="Cargando línea de negocio…" />
+  if (equipos.isPending) return <Spinner label="Cargando equipo de trabajo…" />
   if (equipos.isError) return <Card><ErrorState error={equipos.error} onRetry={() => equipos.refetch()} /></Card>
-  if (!e) return <Card><EmptyState icon={<Users className="size-6" />} title="Esta línea de negocio no existe" action={<Link to="/equipos-trabajo" className="text-brand hover:underline">Ver líneas de negocio</Link>} /></Card>
+  if (!e) return <Card><EmptyState icon={<Users className="size-6" />} title="Este equipo de trabajo no existe" action={<Link to="/equipos-trabajo" className="text-brand hover:underline">Ver equipos de trabajo</Link>} /></Card>
 
   const items = proyectos.data?.items ?? []
   const abiertos = items.filter((p) => !ESTADOS_FINALES.includes(p.estado_proyecto))
@@ -46,12 +46,12 @@ export default function EquipoTrabajoDetalle() {
   return (
     <>
       <PageHeader
-        back={<Link to="/equipos-trabajo" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg"><ArrowLeft className="size-4" /> Líneas de negocio</Link>}
+        back={<Link to="/equipos-trabajo" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg"><ArrowLeft className="size-4" /> Equipos de trabajo</Link>}
         title={e.nombre}
         description={e.descripcion ?? undefined}
         actions={<>
           <Button variant={activo === id ? 'primary' : 'secondary'} icon={activo === id ? <Check className="size-4" /> : undefined}
-            onClick={() => elegir(activo === id ? null : id)}>{activo === id ? 'Filtrando la app' : 'Filtrar la app por esta línea'}</Button>
+            onClick={() => elegir(activo === id ? null : id)}>{activo === id ? 'Filtrando la app' : 'Filtrar la app por este equipo'}</Button>
           {gestionaEquipo && <Button icon={<Pencil className="size-4" />} onClick={() => setEditando(true)}>Editar</Button>}
           {gestionaEquipo && <Button variant="ghost" className="text-danger hover:text-danger" icon={<Trash2 className="size-4" />} onClick={() => setEliminando(true)}>Eliminar</Button>}
         </>}
@@ -66,7 +66,7 @@ export default function EquipoTrabajoDetalle() {
             {proyectos.isPending ? <div className="space-y-3 p-5"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>
               : items.length === 0 ? (
                 <EmptyState icon={<FolderKanban className="size-6" />} title="Sin proyectos"
-                  description="Asigna proyectos a esta línea desde Editar en cada proyecto, o elígela al crearlo." />
+                  description="Asigna proyectos a este equipo desde Editar en cada proyecto, o elígelo al crearlo." />
               ) : (
                 <ul className="divide-y divide-border">
                   {[...abiertos, ...cerrados].map((p) => (
@@ -117,18 +117,18 @@ export default function EquipoTrabajoDetalle() {
         </div>
 
         <section>
-          <h2 className="mb-3 text-base font-semibold">Bloqueos y desfases</h2>
+          <h2 className="mb-3 text-base font-semibold">Pausas y desfases</h2>
           <PanelBloqueos idEquipoTrabajo={id} porProyecto />
         </section>
       </div>
 
       {editando && <EquipoTrabajoFormModal equipo={e} onClose={() => setEditando(false)} />}
-      <ConfirmDialog open={eliminando} danger title="Eliminar línea de negocio" confirmLabel="Eliminar" loading={eliminar.isPending} error={eliminar.error}
+      <ConfirmDialog open={eliminando} danger title="Eliminar equipo de trabajo" confirmLabel="Eliminar" loading={eliminar.isPending} error={eliminar.error}
         onClose={() => { eliminar.reset(); setEliminando(false) }}
         onConfirm={() => eliminar.mutate(id, {
           onSuccess: () => { if (activo === id) elegir(null); toast.success(`Equipo «${e.nombre}» eliminado`); navigate('/equipos-trabajo', { replace: true }) },
         })}>
-        <p>Se eliminará «{e.nombre}». Sus {e.proyectos} proyecto(s) quedarán sin línea de negocio y sus personas no cambian.</p>
+        <p>Se eliminará «{e.nombre}». Sus {e.proyectos} proyecto(s) quedarán sin equipo de trabajo y sus personas no cambian.</p>
       </ConfirmDialog>
     </>
   )

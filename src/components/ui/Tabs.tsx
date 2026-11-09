@@ -1,6 +1,7 @@
 import { cn } from '@/lib/cn'
 
-export interface TabDef<T extends string> { id: T; label: string; count?: number }
+/** `tone: 'warn'` marca el contador como algo que pide atención (p. ej. bloqueos abiertos). */
+export interface TabDef<T extends string> { id: T; label: string; count?: number; tone?: 'warn' }
 
 export function Tabs<T extends string>({ tabs, value, onChange, label }: {
   tabs: TabDef<T>[]; value: T; onChange: (id: T) => void; label: string
@@ -26,7 +27,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: {
           >
             {t.label}
             {t.count !== undefined && (
-              <span className={cn('rounded-full px-1.5 py-px text-xs', active ? 'bg-brand-soft text-brand' : 'bg-surface-2 text-muted')}>{t.count}</span>
+              <span className={cn('font-mono text-xs tabular-nums', t.tone === 'warn' ? 'text-warn' : active ? 'text-brand' : 'text-muted')}>{t.count}</span>
             )}
           </button>
         )

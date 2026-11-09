@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { AlertOctagon, BarChart3, Boxes, BriefcaseBusiness, FolderKanban, KanbanSquare, LayoutDashboard, LogOut, Menu, Moon, Settings, Sun, UserRound, Users, X } from 'lucide-react'
+import { AlertOctagon, BarChart3, Boxes, BriefcaseBusiness, FolderKanban, Inbox, KanbanSquare, LayoutDashboard, LogOut, Menu, Moon, Settings, Sun, UserRound, Users, X } from 'lucide-react'
 import { useAuth, usePermisos } from '@/auth/AuthProvider'
 import { cn } from '@/lib/cn'
 import { IconButton } from '@/components/ui/Button'
@@ -14,10 +14,11 @@ const nav = [
   { to: '/tareas', label: 'Mis tareas', icon: KanbanSquare },
   { to: '/perfil', label: 'Mi perfil', icon: UserRound },
   { to: '/proyectos', label: 'Proyectos', icon: FolderKanban },
+  { to: '/solicitudes', label: 'Solicitudes', icon: Inbox },
   { to: '/portafolio', label: 'Portafolio', icon: BriefcaseBusiness },
-  { to: '/bloqueos', label: 'Bloqueos', icon: AlertOctagon },
+  { to: '/pausas', label: 'Pausas', icon: AlertOctagon },
   { to: '/reportes', label: 'Reportes', icon: BarChart3, soloGestion: true },
-  { to: '/equipos-trabajo', label: 'Líneas de negocio', icon: Boxes },
+  { to: '/equipos-trabajo', label: 'Equipos de trabajo', icon: Boxes },
   { to: '/equipo', label: 'Equipo', icon: Users },
   { to: '/configuracion', label: 'Configuración', icon: Settings, soloGestion: true },
 ]
@@ -141,7 +142,7 @@ export function AppShell() {
         </div>
       )}
 
-      <main id="main" className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main id="main" className="w-full px-4 py-[22px] sm:px-5 lg:px-[26px] lg:py-7">
         <Outlet />
       </main>
       <Asistente />

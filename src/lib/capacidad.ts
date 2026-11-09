@@ -4,8 +4,8 @@ import type { NivelSkill, SemanaCapacidad } from '@/types/api'
 /** Bandas de utilización (estado de salud de la carga). El texto acompaña siempre al color. */
 export type Banda = 'disponible' | 'saludable' | 'al-limite' | 'sobrecarga' | 'ausente'
 
-export const BANDAS: Record<Banda, { label: string; tone: 'brand' | 'ok' | 'warn' | 'danger' | 'neutral'; cell: string }> = {
-  disponible: { label: 'Disponible (< 50 %)', tone: 'brand', cell: 'bg-brand-soft text-brand' },
+export const BANDAS: Record<Banda, { label: string; tone: 'info' | 'ok' | 'warn' | 'danger' | 'neutral'; cell: string }> = {
+  disponible: { label: 'Disponible (< 50 %)', tone: 'info', cell: 'bg-info-soft text-info' },
   saludable: { label: 'Saludable (50–85 %)', tone: 'ok', cell: 'bg-ok-soft text-ok' },
   'al-limite': { label: 'Al límite (85–100 %)', tone: 'warn', cell: 'bg-warn-soft text-warn' },
   sobrecarga: { label: 'Sobreasignado (> 100 %)', tone: 'danger', cell: 'bg-danger text-white dark:text-[#1b0b0a]' },

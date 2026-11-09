@@ -6,7 +6,7 @@ import {
   useUsuario, useUsuarios,
 } from '@/api/hooks'
 import { useAuth, usePermisos } from '@/auth/AuthProvider'
-import { Badge, EstadoBadge, EtapaBadge } from '@/components/ui/Badge'
+import { Badge, EstadoBadge } from '@/components/ui/Badge'
 import { Button, IconButton } from '@/components/ui/Button'
 import { EmptyState, ErrorState, Skeleton, Spinner } from '@/components/ui/Feedback'
 import { Card, CardHeader, DescriptionList, PageHeader, Table, Td, Th } from '@/components/ui/Layout'
@@ -82,7 +82,7 @@ export function Ficha({ u, perfil }: { u: Usuario; perfil?: boolean }) {
         <div className="min-w-0 flex-1">
           {perfil && <p className="mb-1 text-lg font-semibold">{u.nombre}</p>}
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={u.tipo_recurso === 'Interno' ? 'brand' : u.tipo_recurso === 'Externo' ? 'warn' : 'neutral'}>{u.tipo_recurso}</Badge>
+            <Badge tone={u.tipo_recurso === 'Interno' ? 'info' : u.tipo_recurso === 'Externo' ? 'warn' : 'neutral'}>{u.tipo_recurso}</Badge>
             {u.tipo_recurso !== 'Activo' && <Badge>{u.rol}</Badge>}
             {u.activo ? <Badge tone="ok" dot>Activo</Badge> : <Badge dot>Inactivo</Badge>}
             {accede && !u.tiene_password && <Badge tone="warn">Sin contraseña</Badge>}
@@ -199,7 +199,7 @@ function CargaChart({ cap, loading }: { cap?: CapacidadPersona; loading: boolean
                       aria-label={`Semana del ${formatSemana(s.inicio)}: ${formatUtilizacion(s)}`}>
                       <div
                         className={cn('w-full max-w-7 rounded-t-[4px] transition-opacity group-hover:opacity-80',
-                          { brand: 'bg-brand', ok: 'bg-ok', warn: 'bg-warn', danger: 'bg-danger', neutral: 'bg-muted/30' }[banda.tone])}
+                          { info: 'bg-info', ok: 'bg-ok', warn: 'bg-warn', danger: 'bg-danger', neutral: 'bg-muted/30' }[banda.tone])}
                         style={{ height: `${Math.max(valor > 0 ? 2 : 0, (valor / TOPE) * 100)}%` }}
                       />
                       <div role="tooltip" className="pointer-events-none absolute bottom-full z-10 mb-2 hidden w-44 rounded-lg border border-border bg-surface p-2.5 text-xs shadow-lg group-hover:block">
@@ -247,15 +247,15 @@ function AsignacionesCard({ u }: { u: Usuario }) {
         : lista.length === 0 ? <EmptyState icon={<FolderKanban className="size-6" />} title={tab === 'vigentes' ? 'Sin asignaciones vigentes' : 'Sin historial'} />
         : (
           <Table>
-            <thead><tr><Th>Proyecto · etapa</Th><Th>Periodo</Th><Th>Rol</Th><Th className="text-right">Horas en tareas</Th>{veCostos && <Th className="text-right">Costo</Th>}</tr></thead>
+            <thead><tr><Th>Proyecto</Th><Th>Periodo</Th><Th>Rol</Th><Th className="text-right">Horas en tareas</Th>{veCostos && <Th className="text-right">Costo</Th>}</tr></thead>
             <tbody>
               {lista.map((a) => (
                 <tr key={a.id_asignacion}>
                   <Td>
                     <Link to={`/proyectos/${a.id_proyecto}`} className="font-medium hover:text-brand hover:underline">{a.nombre_proyecto}</Link>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">{a.nombre_etapa} <EtapaBadge value={a.estado_etapa} /> {a.estado_proyecto !== a.estado_etapa && <EstadoBadge value={a.estado_proyecto} />}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted"><EstadoBadge value={a.estado_proyecto} /></div>
                   </Td>
-                  <Td className="text-xs whitespace-nowrap text-muted">{a.fecha_inicio_est || a.fecha_fin_est ? `${formatDate(a.fecha_inicio_est)} – ${formatDate(a.fecha_fin_est)}` : 'Sin fechas'}</Td>
+                  <Td className="text-xs whitespace-nowrap text-muted">{a.fecha_inicio || a.fecha_fin ? `${formatDate(a.fecha_inicio)} – ${formatDate(a.fecha_fin)}` : 'Sin fechas'}</Td>
                   <Td className="text-muted">{a.perfil_requerido}</Td>
                   <Td className="text-right whitespace-nowrap tabular-nums">{formatHours(a.horas_en_tareas)}</Td>
                   {veCostos && <Td className="text-right whitespace-nowrap tabular-nums">{a.costo_estimado ? moneda.format(num(a.costo_estimado)) : '—'}</Td>}
@@ -352,7 +352,7 @@ function BitacoraCard({ id }: { id: number }) {
   const q = useBitacoraPersona(id)
   return (
     <Card>
-      <CardHeader title="Historial de cambios" />
+      <CardHeader title="Historial de cambios" subtitle={q.data?.length === 10 ? 'Los últimos 10' : undefined} />
       {q.isPending ? <div className="p-5"><Skeleton className="h-16" /></div> : !q.data?.length ? (
         <p className="px-5 py-4 text-sm text-muted">Sin cambios registrados.</p>
       ) : (

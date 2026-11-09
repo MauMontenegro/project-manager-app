@@ -55,10 +55,6 @@ export type ResponsableOrigen = (typeof RESPONSABLES_ORIGEN)[number]
 /** Decimal serializado por el backend. */
 export type Decimal = string
 
-/** Estatus que cada departamento elige por etapa. `Activo` siempre se permite, `Sin Iniciar` solo en la
- * primera etapa y `Completado` solo en la última. */
-export const ESTADOS_OPCIONALES_ETAPA: EstadoProyecto[] = ['En Revisión', 'Pausado', 'Cancelado']
-
 /** Estatus definitivos: sin más cambios de ciclo ni nuevas asignaciones. */
 export const ESTADOS_FINALES: EstadoProyecto[] = ['Completado', 'Cancelado']
 
@@ -215,15 +211,12 @@ export interface AsignacionPersona {
   id_proyecto: number
   nombre_proyecto: string
   estado_proyecto: EstadoProyecto
-  id_etapa: number
-  nombre_etapa: string
-  estado_etapa: EstadoEtapa
-  fecha_inicio_est: string | null
-  fecha_fin_est: string | null
+  fecha_inicio: string | null
+  fecha_fin: string | null
   perfil_requerido: string
-  /** Horas estimadas de sus tareas en esa etapa (todas, incluidas las finalizadas). */
+  /** Horas estimadas de sus tareas en el proyecto (todas, incluidas las finalizadas). */
   horas_en_tareas: Decimal
-  /** Etapa no completada y proyecto activo. */
+  /** Proyecto activo. */
   vigente: boolean
   /** horas_en_tareas × costo por hora. */
   costo_estimado: Decimal | null
@@ -239,6 +232,73 @@ export interface Bitacora {
   accion: string
   resumen: string
   cambios: Record<string, [unknown, unknown]> | null
+}
+
+/** Entrada de la bitácora de un proyecto: incluye sus tareas, entregables, asignaciones y notas. No se puede
+ * modificar ni borrar. */
+export type EntidadBitacora = 'proyecto' | 'tarea' | 'hito' | 'asignacion' | 'nota' | 'documento'
+export interface BitacoraProyecto extends Bitacora {
+  entidad: EntidadBitacora
+  id_proyecto: number | null
+  /** Si la entrada es de una tarea que aún existe. */
+  titulo_tarea: string | null
+  /** En un conjunto: de qué subproyecto es. */
+  nombre_proyecto: string | null
+  departamento: string | null
+}
+export interface BitacoraFiltro {
+  entidad?: EntidadBitacora
+  desde?: string
+  hasta?: string
+  buscar?: string
+  limit?: number
+  offset?: number
+}
+
+/** Documentos de proyectos, tareas y entregables (Cloud Storage). */
+export interface DocumentoConfig { habilitado: boolean; max_bytes: number; extensiones: string[] }
+export interface Documento {
+  id_documento: number
+  /** Id de la primera versión: lo comparten todas las versiones del documento. */
+  id_grupo: number
+  version: number
+  id_proyecto: number
+  id_tarea: number | null
+  id_hito: number | null
+  nombre: string
+  descripcion: string | null
+  content_type: string
+  tamano_bytes: number
+  estado: 'Pendiente' | 'Activo' | 'Eliminado'
+  id_subido_por: number | null
+  subido_por_nombre: string
+  fecha_subida: string
+  titulo_tarea: string | null
+  nombre_hito: string | null
+  versiones: number
+  puede_eliminar: boolean
+}
+export interface SubidaDocumento {
+  documento: Documento
+  url: string
+  metodo: 'PUT'
+  encabezados: Record<string, string>
+  expira: string
+}
+
+export interface NotaProyecto {
+  id_nota: number
+  id_proyecto: number
+  id_autor: number | null
+  autor_nombre: string
+  texto: string
+  fijada: boolean
+  fecha_creacion: string
+  fecha_edicion: string | null
+}
+export interface NotaIn {
+  texto?: string
+  fijada?: boolean
 }
 
 export interface EmpresaImpactada {
@@ -282,8 +342,6 @@ export interface PlantillaProyecto {
 export interface PlantillaEtapaIn {
   nombre: string
   descripcion?: string | null
-  /** Solo los opcionales; el backend agrega los fijos. */
-  estados_permitidos: EstadoProyecto[]
 }
 
 export interface ProyectoBase {
@@ -298,14 +356,16 @@ export interface ProyectoBase {
   objetivo: string
   alcance: string
   fuera_de_alcance: string
-  /** Inicio y fin (comprometida o, si no hay, tentativa) delimitan las fechas de las tareas. */
+  /** Día en que se creó el proyecto. */
+  fecha_registro: string
+  /** Inicio real: nulo hasta iniciarlo. El fin (comprometida o, si no hay, tentativa) limita las fechas de las tareas. */
   fecha_inicio: string | null
   fecha_tentativa: string | null
   fecha_comprometida: string | null
   fecha_real_cierre: string | null
   /** Presupuesto de horas: las tareas no pueden sumar más (nulo = sin límite). */
   horas_presupuestadas: Decimal | null
-  /** false: se calcula con el calendario laboral entre inicio y fin. true: fijado a mano. */
+  /** false: se calcula con el calendario laboral entre el registro y el fin. true: fijado a mano. */
   horas_presupuestadas_manual: boolean
   id_solicitud: number | null
   lider_id: number
@@ -331,6 +391,8 @@ export interface ProyectoBase {
   semaforo_costo_motivo: string | null
   /** Fin proyectado por la ruta crítica de sus tareas. */
   fecha_proyectada: string | null
+  /** Inicio de la primera tarea (en un conjunto, de toda su familia); nulo sin tareas. */
+  fecha_inicio_tareas?: string | null
   /** Fin de la última tarea en la primera versión del plan (línea base v1); sin ella, del plan actual. */
   fecha_plan_inicial?: string | null
   /** Falso: aún no se fija la línea base y el plan inicial es provisional. */
@@ -368,7 +430,6 @@ export interface ProyectoCreate {
   alcance: string
   fuera_de_alcance: string
   lider_id: number
-  fecha_inicio?: string | null
   fecha_tentativa?: string | null
   fecha_comprometida?: string | null
   /** Con valor: fijado a mano. `null`: cálculo automático. */
@@ -405,6 +466,8 @@ export interface Paginado<T> {
 export interface ProyectosFiltro {
   /** Espacio: sus proyectos y los conjuntos en que participa. */
   departamento?: DepartamentoProyecto
+  /** Con cualquiera de estos departamentos: sus proyectos y los conjuntos en que participa al menos uno. */
+  departamentos?: DepartamentoProyecto[]
   semaforo?: Semaforo
   id_empresa?: number
   estado?: EstadoProyecto
@@ -412,12 +475,14 @@ export interface ProyectosFiltro {
   lider_id?: number
   /** Con cualquiera de estas etiquetas. */
   etiquetas?: number[]
+  /** Texto en el nombre (un conjunto, si lo tiene él o alguno de sus subproyectos). */
+  buscar?: string
   id_equipo_trabajo?: number
   limit?: number
   offset?: number
 }
 
-/** Equipo de trabajo (workspace): personas de cualquier departamento y los proyectos de una línea de negocio.
+/** Equipo de trabajo (workspace): personas de cualquier departamento y los proyectos que atienden.
  * Solo organiza (filtros y métricas); los permisos siguen por rol y departamento. */
 export interface EquipoTrabajo {
   id_equipo_trabajo: number
@@ -524,6 +589,23 @@ export interface PanelOperacionFiltro extends Omit<TareasRecurrentesFiltro, 'act
 export const enlaceTarea = (t: Pick<Tarea, 'id_tarea' | 'id_proyecto'>) =>
   t.id_proyecto != null ? `/proyectos/${t.id_proyecto}?tarea=${t.id_tarea}` : `/tareas?tarea=${t.id_tarea}`
 
+/** Un soporte ya atendido (o en atención); sus horas se registran el día en que ocurrió. */
+export interface SoporteCreate {
+  titulo: string
+  descripcion?: string | null
+  /** Quién lo atendió; por defecto quien lo registra. */
+  id_usuario?: number
+  /** Empresa atendida (catálogo). */
+  id_empresa: number
+  /** Área de esa empresa. */
+  id_area?: number | null
+  /** Hoy o antes. */
+  fecha: string
+  horas: number | string
+  /** false: sigue en atención (queda En progreso). */
+  resuelto: boolean
+}
+
 /** Columnas del kanban; solo `Finalizado` cuenta para el avance. */
 export const ESTADOS_TAREA = ['Pendiente', 'En progreso', 'En revisión', 'Finalizado'] as const
 export type EstadoTarea = (typeof ESTADOS_TAREA)[number]
@@ -548,6 +630,13 @@ export interface Tarea {
   frecuencia: Frecuencia | null
   /** Primer día del periodo (día, lunes de la semana o día 1 del mes). */
   periodo: string | null
+  /** Soporte: evento no planeado registrado al ocurrir (operación, sin proyecto ni plantilla). */
+  soporte: boolean
+  /** Empresa atendida por el soporte y, opcional, su área. */
+  id_empresa: number | null
+  nombre_empresa: string | null
+  id_area: number | null
+  nombre_area: string | null
   etiquetas: Etiqueta[]
   id_usuario: number
   nombre_usuario: string
@@ -643,6 +732,9 @@ export interface TareaCreate {
  * Retrasar la fecha límite exige `motivo_cambio`; `id_bloqueo_causa` lo atribuye a un bloqueo de la tarea. */
 export type TareaUpdate = Partial<TareaCreate> & {
   horas_reales?: number | string | null
+  /** Solo en soportes. Cambiar la empresa sin indicar área quita la anterior. */
+  id_empresa?: number
+  id_area?: number | null
   motivo_cambio?: string | null
   id_bloqueo_causa?: number | null
 }
@@ -849,15 +941,13 @@ export interface Asignacion {
   id_asignacion: number
   id_proyecto: number
   id_usuario: number
-  id_etapa: number
-  /** Rol desempeñado en la etapa. La asignación no lleva horas: la carga sale de las tareas. */
+  /** Rol desempeñado en el proyecto. La asignación no lleva horas: la carga sale de las tareas. */
   perfil_requerido: string
-  /** Horas estimadas de las tareas de la persona en esa etapa (todas, incluidas las finalizadas). */
+  /** Horas estimadas de las tareas de la persona en el proyecto (todas, incluidas las finalizadas). */
   horas_en_tareas: Decimal
 }
 export interface AsignacionCreate {
   id_usuario: number
-  id_etapa: number
   perfil_requerido: string
 }
 
@@ -953,6 +1043,26 @@ export interface ResumenBloqueos {
 export const fechaFinProyecto = (p: ProyectoBase) => p.fecha_comprometida ?? p.fecha_tentativa
 
 /** Proyectos de la lista con sus subproyectos al mismo nivel; `soloConEtapas` deja fuera los conjuntos. */
+/** Capa del calendario del portafolio que llega del API (las fechas de los proyectos las arma la app). */
+export type CapaCalendario = 'hito' | 'etapa' | 'tarea' | 'bloqueo' | 'pago' | 'ausencia' | 'riesgo'
+export interface EventoCalendario {
+  capa: CapaCalendario
+  /** Id del registro en su capa. */
+  id: number
+  /** Nulo en ausencias (son de una persona). */
+  id_proyecto: number | null
+  titulo: string
+  desde: string
+  /** Igual a `desde`, salvo en ausencias. */
+  hasta: string
+  estado: string | null
+  detalle: string | null
+  /** Responsable, proveedor o persona ausente. */
+  persona: string | null
+  /** Ya pasó y sigue sin cumplirse. */
+  vencido: boolean
+}
+
 export const aplanarProyectos = (items: Proyecto[], soloConEtapas = false): ProyectoBase[] =>
   items.flatMap((p) => p.es_conjunto ? [...(soloConEtapas ? [] : [p]), ...p.subproyectos] : [p])
 
@@ -995,14 +1105,18 @@ export interface EventoTarea {
   menciones: { id_usuario: number; nombre: string }[]
 }
 
+/** Una mención en una tarea (`id_mencion`) o el aviso de una solicitud por evaluar (`id_aviso`). */
 export interface Notificacion {
-  id_mencion: number
+  id_mencion: number | null
+  id_aviso: number | null
   leida: boolean
   fecha: string
   autor_nombre: string
+  /** Comentario, o título de la solicitud. */
   texto: string
-  id_tarea: number
-  titulo_tarea: string
+  id_tarea: number | null
+  titulo_tarea: string | null
+  id_solicitud: number | null
   /** Nulos en una tarea recurrente (viene `id_recurrente`). */
   id_proyecto: number | null
   nombre_proyecto: string | null
@@ -1139,6 +1253,7 @@ export interface FilaSemanaHoras {
   id_proyecto: number | null
   nombre_proyecto: string | null
   recurrente: boolean
+  soporte: boolean
   estado: EstadoTarea
   horas_asignadas: Decimal
   /** Total registrado en la tarea (todas las semanas). */
@@ -1147,6 +1262,22 @@ export interface FilaSemanaHoras {
   fecha_fin: string
   /** Horas de esta semana por día (YYYY-MM-DD). */
   horas: Record<string, Decimal>
+}
+/** Lo trabajado por una persona en un periodo (GET /horas/resumen). */
+export interface ResumenHoras {
+  id_usuario: number
+  desde: string
+  hasta: string
+  total: Decimal
+  /** Capacidad de la persona en todo el periodo, prorrateada por jornada. */
+  capacidad: Decimal
+  capacidad_a_hoy: Decimal
+  dias: Array<{ fecha: string; horas: Decimal; jornada: Decimal }>
+  /** Con horas en el periodo o finalizadas en él; más horas primero. */
+  tareas: Array<{
+    id_tarea: number; titulo: string; tipo: 'Proyecto' | 'Recurrente' | 'Soporte'; id_proyecto: number | null; nombre_proyecto: string | null
+    nombre_empresa: string | null; estado: EstadoTarea; horas: Decimal; fecha_finalizacion: string | null; finalizada_en_periodo: boolean
+  }>
 }
 export interface SemanaHoras { id_usuario: number; semana: string; dias: string[]; filas: FilaSemanaHoras[]; total: Decimal; capacidad: Decimal }
 export interface SemanaHorasIn { id_usuario?: number; celdas: Array<{ id_tarea: number; fecha: string; horas: number }> }

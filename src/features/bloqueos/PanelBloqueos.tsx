@@ -26,17 +26,17 @@ export function PanelBloqueos({ idProyecto, departamento, idEquipoTrabajo, porPr
   return (
     <div className={cn('space-y-4', q.isPlaceholderData && 'opacity-60 transition-opacity')}>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Indicador icono={AlertOctagon} titulo="Bloqueos abiertos" valor={String(r.abiertos)} alerta={r.abiertos > 0}
+        <Indicador icono={AlertOctagon} titulo="Pausas abiertas" valor={String(r.abiertos)} alerta={r.abiertos > 0}
           detalle={[
-            r.tareas_bloqueadas ? `${r.tareas_bloqueadas} tarea(s) detenida(s)` : 'Ninguna tarea detenida',
+            r.tareas_bloqueadas ? `${r.tareas_bloqueadas} tarea(s) en pausa` : 'Ninguna tarea en pausa',
             r.abiertos_automaticos ? `${r.abiertos_automaticos} por dependencias` : null,
             r.compromisos_vencidos ? `${r.compromisos_vencidos} con compromiso vencido` : null,
           ]} />
-        <Indicador icono={Hourglass} titulo="Tiempo bloqueado" valor={formatDiasHabiles(r.dias_bloqueo)}
-          detalle={[`${formatNumber(r.horas_bloqueo, 1)} h hábiles · ${r.bloqueos_periodo} bloqueo(s)`, 'Suma por tarea; bloqueos simultáneos de una tarea cuentan una vez']} />
+        <Indicador icono={Hourglass} titulo="Tiempo en pausa" valor={formatDiasHabiles(r.dias_bloqueo)}
+          detalle={[`${formatNumber(r.horas_bloqueo, 1)} h hábiles · ${r.bloqueos_periodo} pausa(s)`, 'Suma por tarea; pausas simultáneas de una tarea cuentan una vez']} />
         <Indicador icono={TimerReset} titulo="Resolución promedio"
           valor={r.promedio_resolucion_dias == null ? '—' : formatDiasHabiles(r.promedio_resolucion_dias)}
-          detalle={['De los bloqueos ya resueltos']} />
+          detalle={['De las pausas ya cerradas']} />
         <Indicador icono={CalendarClock} titulo="Desfase acumulado" valor={r.desfase.total ? `+${r.desfase.total} días hábiles` : 'En tiempo'}
           alerta={r.desfase.total > 0}
           detalle={[`${r.tareas_con_desfase.length} tarea(s) con atraso vs. su plan original`]} />
@@ -50,15 +50,15 @@ export function PanelBloqueos({ idProyecto, departamento, idEquipoTrabajo, porPr
         <>
           <div className="grid gap-4 lg:grid-cols-3">
             <Card>
-              <CardHeader title="¿Por qué se bloquea?" subtitle="Días hábiles por causa" />
-              <Barras vacio="Sin bloqueos." items={r.por_causa.map((c) => ({
-                etiqueta: c.clave, valor: num(c.dias), texto: formatDiasHabiles(c.dias, true), detalle: `${c.bloqueos} bloqueo(s)`,
+              <CardHeader title="¿Por qué se pausa?" subtitle="Días hábiles por causa" />
+              <Barras vacio="Sin pausas." items={r.por_causa.map((c) => ({
+                etiqueta: c.clave, valor: num(c.dias), texto: formatDiasHabiles(c.dias, true), detalle: `${c.bloqueos} pausa(s)`,
               }))} />
             </Card>
             <Card>
-              <CardHeader title="¿De quién depende?" subtitle="Días hábiles por origen del bloqueo" />
-              <Barras vacio="Sin bloqueos." items={r.por_origen.map((c) => ({
-                etiqueta: c.clave, valor: num(c.dias), texto: formatDiasHabiles(c.dias, true), detalle: `${c.bloqueos} bloqueo(s)`,
+              <CardHeader title="¿De quién depende?" subtitle="Días hábiles por origen de la pausa" />
+              <Barras vacio="Sin pausas." items={r.por_origen.map((c) => ({
+                etiqueta: c.clave, valor: num(c.dias), texto: formatDiasHabiles(c.dias, true), detalle: `${c.bloqueos} pausa(s)`,
               }))} />
             </Card>
             <Card>
@@ -78,7 +78,7 @@ export function PanelBloqueos({ idProyecto, departamento, idEquipoTrabajo, porPr
                       <p className="truncate text-xs text-muted">{porProyecto && `${t.nombre_proyecto} · `}{t.nombre_usuario} · {t.estado}</p>
                     </div>
                     <span className="text-xs text-muted tabular-nums">{formatDate(t.fecha_fin_base)} → {formatDate(t.fecha_fin)}</span>
-                    {num(t.dias_bloqueada) > 0 && <span className="text-xs text-muted tabular-nums">{formatDiasHabiles(t.dias_bloqueada, true)} bloqueada</span>}
+                    {num(t.dias_bloqueada) > 0 && <span className="text-xs text-muted tabular-nums">{formatDiasHabiles(t.dias_bloqueada, true)} en pausa</span>}
                     <span className="w-14 text-right font-semibold text-danger tabular-nums">{formatDesfase(t.desfase_dias)}</span>
                   </li>
                 ))}
@@ -88,13 +88,13 @@ export function PanelBloqueos({ idProyecto, departamento, idEquipoTrabajo, porPr
 
           {porProyecto && r.por_proyecto.length > 0 && (
             <Card>
-              <CardHeader title="Por proyecto" subtitle="Días hábiles bloqueados y desfase acumulado" />
+              <CardHeader title="Por proyecto" subtitle="Días hábiles en pausa y desfase acumulado" />
               <ul className="divide-y divide-border">
                 {r.por_proyecto.map((p) => (
                   <li key={p.id_proyecto} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2.5 text-sm">
-                    <Link to={`/proyectos/${p.id_proyecto}?tab=bloqueos`} className="min-w-0 flex-1 truncate font-medium hover:text-brand hover:underline">{p.nombre_proyecto}</Link>
+                    <Link to={`/proyectos/${p.id_proyecto}?tab=pausas`} className="min-w-0 flex-1 truncate font-medium hover:text-brand hover:underline">{p.nombre_proyecto}</Link>
                     {p.abiertos > 0 && <span className="text-xs font-medium text-danger">{p.abiertos} abierto(s)</span>}
-                    <span className="w-24 text-right text-xs text-muted tabular-nums">{formatDiasHabiles(p.dias, true)} bloqueado</span>
+                    <span className="w-24 text-right text-xs text-muted tabular-nums">{formatDiasHabiles(p.dias, true)} en pausa</span>
                     <span className={cn('w-14 text-right font-semibold tabular-nums', p.desfase_dias > 0 ? 'text-danger' : 'text-muted')}>{formatDesfase(p.desfase_dias)}</span>
                   </li>
                 ))}
@@ -144,8 +144,8 @@ function Barras({ items, vacio }: { items: { etiqueta: string; valor: number; te
 function Desglose({ r }: { r: ResumenBloqueos }) {
   const d = r.desfase
   const items = [
-    ...d.por_bloqueo.map((b) => ({ etiqueta: `Reprogramado por bloqueo · ${b.clave}`, valor: num(b.dias), texto: `${num(b.dias)} d`, detalle: `${b.bloqueos} cambio(s)` })),
-    ...(d.reprogramado_sin_bloqueo ? [{ etiqueta: 'Reprogramado sin bloqueo', valor: d.reprogramado_sin_bloqueo, texto: `${d.reprogramado_sin_bloqueo} d`, detalle: 'estimación u otros motivos' }] : []),
+    ...d.por_bloqueo.map((b) => ({ etiqueta: `Reprogramado por pausa · ${b.clave}`, valor: num(b.dias), texto: `${num(b.dias)} d`, detalle: `${b.bloqueos} cambio(s)` })),
+    ...(d.reprogramado_sin_bloqueo ? [{ etiqueta: 'Reprogramado sin pausa', valor: d.reprogramado_sin_bloqueo, texto: `${d.reprogramado_sin_bloqueo} d`, detalle: 'estimación u otros motivos' }] : []),
     ...(d.ejecucion ? [{
       etiqueta: d.ejecucion > 0 ? 'Fuera de la fecha vigente' : 'Adelanto vs. fecha vigente', valor: d.ejecucion,
       texto: `${d.ejecucion > 0 ? '' : '−'}${Math.abs(d.ejecucion)} d`, detalle: d.ejecucion > 0 ? 'vencidas o terminadas tarde' : 'terminaron antes',

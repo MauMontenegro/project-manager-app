@@ -1,21 +1,27 @@
 import { useMemo, useState } from 'react'
 import { AvisoEquipoTrabajo, useEquipoTrabajoActivo } from '@/features/equipos-trabajo/EquipoTrabajoActivo'
 import { useSearchParams } from 'react-router-dom'
-import { KanbanSquare, Plus, Table2, X } from 'lucide-react'
+import { CalendarDays, GanttChart, KanbanSquare, LifeBuoy, SlidersHorizontal, Table2, X } from 'lucide-react'
 import { useProyectos, useTarea, useTareasPersona, useUsuarios } from '@/api/hooks'
 import { useAuth, usePermisos } from '@/auth/AuthProvider'
 import { Button } from '@/components/ui/Button'
 import { FilterSelect } from '@/components/ui/Field'
+import { BuscarTexto, FiltroMenu } from '@/components/ui/Filtros'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { Card, PageHeader } from '@/components/ui/Layout'
 import { Tabs } from '@/components/ui/Tabs'
+import { cn } from '@/lib/cn'
 import { formatHours, num, todayISO } from '@/lib/format'
 import { HorasSemana } from '@/features/horas/HorasSemana'
+import { ResumenPeriodo } from '@/features/horas/ResumenPeriodo'
 import { RecurrenteFormModal } from '@/features/operacion/RecurrenteFormModal'
 import { RecurrentesTabla, useGestionaPersona } from '@/features/operacion/RecurrentesTabla'
+import { SoporteFormModal } from '@/features/operacion/SoporteFormModal'
 import { TareaOperacionModal } from '@/features/operacion/TareaOperacionModal'
 import { COLORES_ETIQUETA, FiltroEtiquetas } from '@/features/proyectos/Etiquetas'
-import { vencida } from '@/features/tareas/fechas'
+import { empresaSoporte, vencida } from '@/features/tareas/fechas'
+import { CalendarioTareas } from '@/features/tareas/CalendarioTareas'
+import { CronogramaTareas } from '@/features/tareas/CronogramaTareas'
 import { KanbanBoard } from '@/features/tareas/KanbanBoard'
 import { TablaTareas, type GrupoTabla } from '@/features/tareas/TablaTareas'
 import { TareaDetalleModal } from '@/features/tareas/TareaDetalleModal'
@@ -25,11 +31,27 @@ type Vista = 'tablero' | 'horas' | 'recurrentes'
 
 /** Periodos del tablero, por fechas de la tarea (inicio–fin). */
 const PERIODOS = [
-  { id: '', label: 'Cualquier fecha' },
-  { id: 'hoy', label: 'Hoy' },
+  { id: 'vencidas', label: 'Vencidas' },
+  { id: 'hoy', label: 'Para hoy' },
   { id: 'semana', label: 'Esta semana' },
   { id: 'mes', label: 'Este mes' },
-  { id: 'vencidas', label: 'Vencidas' },
+] as const
+
+/** Mismas vistas que el portafolio de proyectos; el id viaja en `?modo=` (sin él, la tabla). */
+const VISTAS = [
+  { id: 'tabla', label: 'Tabla', icon: Table2 },
+  { id: 'kanban', label: 'Kanban', icon: KanbanSquare },
+  { id: 'cronograma', label: 'Cronograma', icon: GanttChart },
+  { id: 'calendario', label: 'Calendario', icon: CalendarDays },
+] as const
+type Modo = (typeof VISTAS)[number]['id']
+
+/** Qué tareas: como los espacios del portafolio. */
+const TIPOS = [
+  { id: '', label: 'Todas' },
+  { id: 'proyecto', label: 'De proyectos' },
+  { id: 'recurrente', label: 'Recurrentes' },
+  { id: 'soporte', label: 'Soporte' },
 ] as const
 
 const isoDe = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -43,16 +65,17 @@ function gruposPorFecha(): GrupoTabla[] {
   const finSemana = isoDe(domingo), finSiguiente = isoDe(domingoSig)
   const abierta = (t: Tarea) => t.estado !== 'Finalizado'
   return [
-    { clave: 'vencidas', titulo: 'Vencidas', color: '#dc2626', incluye: (t) => abierta(t) && t.fecha_fin < hoy },
-    { clave: 'hoy', titulo: 'Vencen hoy', color: '#d97706', incluye: (t) => abierta(t) && t.fecha_fin === hoy },
-    { clave: 'semana', titulo: 'Esta semana', color: '#2563eb', incluye: (t) => abierta(t) && t.fecha_fin > hoy && t.fecha_fin <= finSemana },
-    { clave: 'siguiente', titulo: 'La próxima semana', color: '#7c3aed', incluye: (t) => abierta(t) && t.fecha_fin > finSemana && t.fecha_fin <= finSiguiente },
-    { clave: 'despues', titulo: 'Más adelante', color: '#0891b2', incluye: (t) => abierta(t) && t.fecha_fin > finSiguiente },
-    { clave: 'finalizadas', titulo: 'Finalizadas', color: '#16a34a', incluye: (t) => !abierta(t) },
+    // El color (acento de cada fila) y la urgencia siguen la misma escala: rojo, ámbar, azul y, lo lejano, sin acento.
+    { clave: 'vencidas', titulo: 'Vencidas', color: 'var(--danger)', urgencia: 'alta', incluye: (t) => abierta(t) && t.fecha_fin < hoy },
+    { clave: 'hoy', titulo: 'Vencen hoy', color: 'var(--warn)', urgencia: 'media', incluye: (t) => abierta(t) && t.fecha_fin === hoy },
+    { clave: 'semana', titulo: 'Esta semana', color: 'var(--brand)', urgencia: 'normal', incluye: (t) => abierta(t) && t.fecha_fin > hoy && t.fecha_fin <= finSemana },
+    { clave: 'siguiente', titulo: 'La próxima semana', color: 'transparent', urgencia: 'baja', incluye: (t) => abierta(t) && t.fecha_fin > finSemana && t.fecha_fin <= finSiguiente },
+    { clave: 'despues', titulo: 'Más adelante', color: 'transparent', urgencia: 'baja', incluye: (t) => abierta(t) && t.fecha_fin > finSiguiente },
+    { clave: 'finalizadas', titulo: 'Finalizadas', color: 'transparent', urgencia: 'baja', incluye: (t) => !abierta(t) },
   ]
 }
 
-/** Un grupo por proyecto (por nombre) y, al final, las recurrentes. */
+/** Un grupo por proyecto (por nombre) y, al final, las recurrentes y los soportes. */
 function gruposPorProyecto(tareas: Tarea[]): GrupoTabla[] {
   const proyectos = [...new Map(tareas.filter((t) => t.id_proyecto != null).map((t) => [t.id_proyecto!, t.nombre_proyecto!])).entries()]
     .sort((a, b) => a[1].localeCompare(b[1]))
@@ -61,6 +84,7 @@ function gruposPorProyecto(tareas: Tarea[]): GrupoTabla[] {
       clave: `p-${id}`, titulo: nombre, color: COLORES_ETIQUETA[i % COLORES_ETIQUETA.length], incluye: (t: Tarea) => t.id_proyecto === id,
     })),
     { clave: 'recurrentes', titulo: 'Tareas recurrentes', color: '#4b5563', incluye: (t: Tarea) => t.id_recurrente != null },
+    { clave: 'soporte', titulo: 'Soporte', color: 'var(--warn)', incluye: (t: Tarea) => t.soporte },
   ]
 }
 
@@ -77,7 +101,7 @@ function rangoPeriodo(periodo: string): [string, string] | null {
   return null
 }
 
-/** Todas las tareas de una persona: de sus proyectos y de sus tareas recurrentes (operación del día a día).
+/** Todas las tareas de una persona: de sus proyectos, de sus tareas recurrentes y sus soportes (operación del día a día).
  * Gerentes y el Administrador pueden ver las de otra persona. */
 export default function MisTareas() {
   const { sesion } = useAuth()
@@ -85,12 +109,21 @@ export default function MisTareas() {
   const [params, setParams] = useSearchParams()
   const personas = useUsuarios({ activo: true })
   const [creando, setCreando] = useState(false)
+  const [registrando, setRegistrando] = useState(false)
 
   const persona = params.get('persona') ?? ''
   const idUsuario = persona ? Number(persona) : undefined
   const propio = !idUsuario || idUsuario === sesion?.id_usuario
   const sinPersona = !idUsuario && sesion?.id_usuario == null
-  const vista: Vista = params.get('vista') === 'recurrentes' ? 'recurrentes' : params.get('vista') === 'horas' ? 'horas' : 'tablero'
+  // `vista=resumen` (enlaces anteriores) es ahora parte de Horas.
+  const vistaParam = params.get('vista') === 'resumen' ? 'horas' : params.get('vista')
+  const vista: Vista = (['horas', 'recurrentes'] as const).find((v) => v === vistaParam) ?? 'tablero'
+  const modoHoras = params.get('horas') === 'registro' ? 'registro' : 'resumen'
+  // Mismo criterio que el tablero: sin proyectos cerrados y, con un equipo de trabajo activo, solo los suyos.
+  const equipo = useEquipoTrabajoActivo().id
+  const abiertas = useTareasPersona(idUsuario).data?.filter((t) => t.estado !== 'Finalizado'
+    && (!t.estado_proyecto || !ESTADOS_FINALES.includes(t.estado_proyecto))
+    && (equipo == null || t.id_proyecto == null || t.id_equipo_trabajo === equipo)).length
 
   const set = (cambios: Record<string, string>) => setParams((p) => {
     const n = new URLSearchParams(p)
@@ -101,7 +134,8 @@ export default function MisTareas() {
   return (
     <>
       <PageHeader title={propio ? 'Mis tareas' : 'Tareas'}
-        description="Tareas de proyectos y tareas recurrentes (diarias, semanales y mensuales) en un solo lugar."
+        description={propio ? 'Lo que tienes asignado en proyectos, tus tareas recurrentes y los soportes que atiendes.'
+          : 'Lo asignado a esta persona en proyectos, sus tareas recurrentes y sus soportes.'}
         actions={<>
           {permisos.gestionaEquipo && (
             <FilterSelect label="Ver tareas de" value={persona} onChange={(v) => set({ persona: v })}>
@@ -110,31 +144,47 @@ export default function MisTareas() {
                 .map((u) => <option key={u.id_usuario} value={u.id_usuario}>{u.nombre}</option>)}
             </FilterSelect>
           )}
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreando(true)}>Nueva tarea recurrente</Button>
+          {/* Lo más frecuente del día a día: registrar lo que llegó sin planearse. */}
+          <Button variant="primary" icon={<LifeBuoy className="size-4" />} disabled={sinPersona} onClick={() => setRegistrando(true)}>Registrar soporte</Button>
         </>} />
 
       <Tabs label="Vistas de tareas" value={vista} onChange={(v) => set({ vista: v === 'tablero' ? '' : v })}
-        tabs={[{ id: 'tablero', label: 'Tablero' }, { id: 'horas', label: propio ? 'Mis horas' : 'Horas' }, { id: 'recurrentes', label: 'Tareas recurrentes' }]} />
+        tabs={[
+          { id: 'tablero', label: 'Tareas', count: abiertas },
+          { id: 'horas', label: propio ? 'Mis horas' : 'Horas' },
+          { id: 'recurrentes', label: 'Recurrentes' },
+        ]} />
 
       <div role="tabpanel" id={`panel-${vista}`} aria-labelledby={`tab-${vista}`} className="pt-4">
         {sinPersona ? (
           <Card><EmptyState icon={<KanbanSquare className="size-6" />} title="Tu sesión no está ligada a una persona del Equipo"
             description="Elige a quién quieres ver en el selector de arriba." /></Card>
         ) : vista === 'tablero' ? (
-          <Tablero idUsuario={idUsuario} propio={propio} />
+          <Tablero idUsuario={idUsuario} propio={propio} onRegistrarSoporte={() => setRegistrando(true)} />
         ) : vista === 'horas' ? (
-          <HorasSemana idUsuario={idUsuario} />
+          <div className="space-y-4">
+            {/* Revisar lo trabajado o capturarlo: la misma información, dos tareas distintas. */}
+            <div role="group" aria-label="Horas" className="inline-flex rounded-lg bg-surface-2 p-1">
+              {([['resumen', 'Resumen'], ['registro', 'Capturar horas']] as const).map(([v, label]) => (
+                <button key={v} type="button" aria-pressed={modoHoras === v} onClick={() => set({ horas: v === 'resumen' ? '' : v })}
+                  className={cn('rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+                    modoHoras === v ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg')}>{label}</button>
+              ))}
+            </div>
+            {modoHoras === 'resumen' ? <ResumenPeriodo idUsuario={idUsuario} propio={propio} /> : <HorasSemana idUsuario={idUsuario} />}
+          </div>
         ) : (
           <RecurrentesTabla filtro={{ id_usuario: idUsuario ?? sesion?.id_usuario ?? undefined }} onCrear={() => setCreando(true)} />
         )}
       </div>
 
       {creando && <RecurrenteFormModal onClose={() => setCreando(false)} />}
+      {registrando && <SoporteFormModal idUsuario={idUsuario} onClose={() => setRegistrando(false)} />}
     </>
   )
 }
 
-function Tablero({ idUsuario, propio }: { idUsuario?: number; propio: boolean }) {
+function Tablero({ idUsuario, propio, onRegistrarSoporte }: { idUsuario?: number; propio: boolean; onRegistrarSoporte: () => void }) {
   const [params, setParams] = useSearchParams()
   const q = useTareasPersona(idUsuario)
   const gestionaPersona = useGestionaPersona()
@@ -144,21 +194,29 @@ function Tablero({ idUsuario, propio }: { idUsuario?: number; propio: boolean })
   const proyectoDe = useMemo(() => new Map(aplanarProyectos(portafolio.data?.items ?? []).map((p) => [p.id_proyecto, p])), [portafolio.data])
 
   // Filtros en la URL: se conservan al recargar o compartir el enlace.
-  const tipo = params.get('tipo') ?? ''            // '' | 'proyecto' | 'recurrente'
+  const tipo = params.get('tipo') ?? ''            // '' | 'proyecto' | 'recurrente' | 'soporte'
   const proyecto = params.get('proyecto') ?? ''
   const frecuencia = params.get('frecuencia') ?? ''
   const estado = params.get('estado') ?? ''
   const periodo = params.get('periodo') ?? ''
   const etiquetas = (params.get('etiquetas') ?? '').split(',').filter(Boolean).map(Number)
-  const modo = params.get('modo') === 'kanban' ? 'kanban' : 'tabla'
+  const buscar = params.get('q') ?? ''
+  const modo: Modo = VISTAS.find((v) => v.id === params.get('modo'))?.id ?? 'tabla'
   const agrupar = params.get('agrupar') === 'proyecto' ? 'proyecto' : 'fecha'
   const set = (cambios: Record<string, string>) => setParams((p) => {
     const n = new URLSearchParams(p)
     for (const [k, v] of Object.entries(cambios)) { if (v) n.set(k, v); else n.delete(k) }
     return n
   }, { replace: true })
-  const hayFiltros = !!(tipo || proyecto || frecuencia || estado || periodo || etiquetas.length)
-  const limpiar = () => set({ tipo: '', proyecto: '', frecuencia: '', estado: '', periodo: '', etiquetas: '' })
+  const hayFiltros = !!(tipo || proyecto || frecuencia || estado || periodo || etiquetas.length || buscar.trim())
+  const limpiar = () => set({ tipo: '', proyecto: '', frecuencia: '', estado: '', periodo: '', etiquetas: '', q: '' })
+  // Cada tipo descarta los filtros que no le aplican (p. ej. el proyecto en las recurrentes).
+  const elegirTipo = (id: string) => set({
+    tipo: id, ...(id === 'proyecto' ? { frecuencia: '' } : id === 'recurrente' ? { proyecto: '' } : id === 'soporte' ? { proyecto: '', frecuencia: '' } : {}),
+  })
+  const secundariosActivos = !!(frecuencia || etiquetas.length)
+  const [masFiltros, setMasFiltros] = useState(false)
+  const verSecundarios = masFiltros || secundariosActivos
 
   // Las de proyectos cerrados ya no se pueden mover: se ocultan del tablero. Con un equipo de trabajo activo, solo
   // las de sus proyectos (las recurrentes son de la persona y se conservan).
@@ -174,16 +232,25 @@ function Tablero({ idUsuario, propio }: { idUsuario?: number; propio: boolean })
   const opcionesEtiquetas = useMemo(() => [...new Map(todas.flatMap((t) => t.etiquetas).map((e) => [e.id_etiqueta, e])).values()]
     .sort((a: Etiqueta, b: Etiqueta) => a.departamento.localeCompare(b.departamento) || a.nombre.localeCompare(b.nombre)), [todas])
 
-  const rango = rangoPeriodo(periodo)
-  const tareas = todas.filter((t) =>
-    (tipo !== 'proyecto' || t.id_proyecto != null)
+  const texto = buscar.trim().toLowerCase()
+  // Todo menos el periodo: sobre esto se cuentan los atajos (vencidas, hoy, semana, mes).
+  const sinPeriodo = todas.filter((t) =>
+    (!texto || t.titulo.toLowerCase().includes(texto) || (t.nombre_proyecto ?? '').toLowerCase().includes(texto)
+      || (empresaSoporte(t) ?? '').toLowerCase().includes(texto))
+    && (tipo !== 'proyecto' || t.id_proyecto != null)
     && (tipo !== 'recurrente' || t.id_recurrente != null)
+    && (tipo !== 'soporte' || t.soporte)
     && (!proyecto || String(t.id_proyecto) === proyecto)
     && (!frecuencia || t.frecuencia === frecuencia)
     && (!estado || t.estado === estado)
-    && (!etiquetas.length || t.etiquetas.some((e) => etiquetas.includes(e.id_etiqueta)))
-    && (periodo !== 'vencidas' || vencida(t))
-    && (!rango || (t.fecha_fin >= rango[0] && t.fecha_inicio <= rango[1])))
+    && (!etiquetas.length || t.etiquetas.some((e) => etiquetas.includes(e.id_etiqueta))))
+  const enPeriodo = (t: Tarea, p: string) => {
+    if (p === 'vencidas') return vencida(t)
+    const r = rangoPeriodo(p)
+    return !r || (t.fecha_fin >= r[0] && t.fecha_inicio <= r[1])
+  }
+  const tareas = periodo ? sinPeriodo.filter((t) => enPeriodo(t, periodo)) : sinPeriodo
+  const atajos = PERIODOS.map((p) => ({ ...p, n: sinPeriodo.filter((t) => t.estado !== 'Finalizado' && enPeriodo(t, p.id)).length }))
 
   // Detalle: de la lista o, si llegó por enlace y no está a la vista (filtros, otra persona), se consulta aparte.
   const tareaParam = Number(params.get('tarea')) || null
@@ -196,9 +263,10 @@ function Tablero({ idUsuario, propio }: { idUsuario?: number; propio: boolean })
   const cerrarDetalle = () => { setIdDetalle(null); set({ tarea: '' }) }
   const [editando, setEditando] = useState<Tarea | null>(null)
 
-  // Mover: la persona o quien gestiona. Editar con el formulario: solo las recurrentes (las de proyecto, en su proyecto).
+  // Mover: la persona o quien gestiona. Editar con el formulario: solo las de operación, recurrentes y soportes (las de
+  // proyecto, en su proyecto).
   const puedeMover = (t: Tarea) => propio || gestionaEquipo || gestionaPersona(t.id_usuario)
-  const editable = (t: Tarea) => t.id_recurrente != null && gestionaPersona(t.id_usuario)
+  const editable = (t: Tarea) => t.id_proyecto == null && gestionaPersona(t.id_usuario)
   // En la tabla, título, fechas y horas: las recurrentes de quien las gestiona y las de proyectos que gestiona.
   const editaEnTabla = (t: Tarea) => {
     if (t.id_proyecto == null) return editable(t)
@@ -206,81 +274,117 @@ function Tablero({ idUsuario, propio }: { idUsuario?: number; propio: boolean })
     return !!p && gestionaProyecto(p)
   }
   const abiertas = tareas.filter((t) => t.estado !== 'Finalizado')
-  const vencidas = abiertas.filter(vencida).length
 
   return (
     <div className="space-y-4">
       <AvisoEquipoTrabajo que="las tareas de proyectos" />
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Vista de tareas" className="inline-flex rounded-lg border border-border bg-surface p-0.5">
-          {([['tabla', 'Tabla', Table2], ['kanban', 'Kanban', KanbanSquare]] as const).map(([v, label, Icono]) => (
-            <button key={v} type="button" aria-pressed={modo === v} onClick={() => set({ modo: v === 'tabla' ? '' : v })}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${modo === v ? 'bg-brand-soft text-brand' : 'text-muted hover:text-fg'}`}>
-              <Icono className="size-3.5" aria-hidden />{label}
-            </button>
-          ))}
+      {/* Una sola barra: arriba qué buscar y cómo verlo; abajo, atajos por vencimiento con su cuenta. */}
+      <Card>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+          <BuscarTexto value={buscar} onChange={(v) => set({ q: v })} label="Buscar tareas por título, proyecto o empresa"
+            placeholder="Buscar tarea, proyecto o empresa…" className="w-full sm:w-64" />
+          <div role="group" aria-label="Filtros" className="flex flex-wrap items-center gap-1.5">
+            <FiltroMenu etiqueta="Tipo" value={tipo} onChange={elegirTipo}
+              opciones={TIPOS.filter((t) => t.id).map((t) => ({ valor: t.id, label: t.label }))} />
+            {tipo !== 'recurrente' && tipo !== 'soporte' && proyectos.length > 0 && (
+              <FiltroMenu etiqueta="Proyecto" value={proyecto} onChange={(v) => set({ proyecto: v })} buscar={proyectos.length > 8}
+                opciones={proyectos.map(([id, nombre]) => ({ valor: String(id), label: nombre }))} />
+            )}
+            <FiltroMenu etiqueta="Estatus" value={estado} onChange={(v) => set({ estado: v })}
+              opciones={ESTADOS_TAREA.map((e) => ({ valor: e, label: e }))} />
+            {verSecundarios && <>
+              {tipo !== 'proyecto' && tipo !== 'soporte' && (
+                <FiltroMenu etiqueta="Frecuencia" value={frecuencia} onChange={(v) => set({ frecuencia: v })}
+                  opciones={FRECUENCIAS.map((x) => ({ valor: x, label: x }))} />
+              )}
+              <FiltroEtiquetas pildora opciones={opcionesEtiquetas} value={etiquetas} onChange={(ids) => set({ etiquetas: ids.join(',') })}
+                vacio="Ninguna de estas tareas tiene etiquetas." />
+            </>}
+            {/* Con alguno de estos filtros activo siempre se ven: ocultarlos escondería por qué cambió el resultado. */}
+            {!secundariosActivos && (
+              <button type="button" aria-expanded={masFiltros} onClick={() => setMasFiltros(!masFiltros)}
+                className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-sm text-muted hover:bg-surface-2 hover:text-fg">
+                <SlidersHorizontal className="size-3.5" aria-hidden />{masFiltros ? 'Menos filtros' : 'Más filtros'}
+              </button>
+            )}
+            {hayFiltros && <Button size="sm" variant="ghost" icon={<X className="size-4" />} onClick={limpiar}>Limpiar</Button>}
+          </div>
+          <div role="group" aria-label="Vista de tareas" className="inline-flex rounded-lg border border-border bg-surface p-0.5 lg:ml-auto">
+            {VISTAS.map(({ id: v, label, icon: Icon }) => (
+              <button key={v} type="button" aria-pressed={modo === v} title={label} onClick={() => set({ modo: v === 'tabla' ? '' : v })}
+                className={cn('inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+                  modo === v ? 'bg-brand-soft text-brand' : 'text-muted hover:text-fg')}>
+                <Icon className="size-4" aria-hidden /><span className="sr-only xl:not-sr-only">{label}</span>
+              </button>
+            ))}
+          </div>
         </div>
-        {modo === 'tabla' && (
-          <FilterSelect label="Agrupar por" value={agrupar} onChange={(v) => set({ agrupar: v === 'fecha' ? '' : v })}>
-            <option value="fecha">Agrupar por vencimiento</option>
-            <option value="proyecto">Agrupar por proyecto</option>
-          </FilterSelect>
-        )}
-        <FilterSelect label="Filtrar por tipo" value={tipo} onChange={(v) => set({ tipo: v, ...(v === 'proyecto' ? { frecuencia: '' } : { proyecto: '' }) })}>
-          <option value="">Proyectos y recurrentes</option>
-          <option value="proyecto">De proyectos</option>
-          <option value="recurrente">Recurrentes</option>
-        </FilterSelect>
-        {tipo !== 'recurrente' && proyectos.length > 0 && (
-          <FilterSelect label="Filtrar por proyecto" value={proyecto} onChange={(v) => set({ proyecto: v })}>
-            <option value="">Todos los proyectos</option>
-            {proyectos.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
-          </FilterSelect>
-        )}
-        {tipo !== 'proyecto' && (
-          <FilterSelect label="Filtrar por frecuencia" value={frecuencia} onChange={(v) => set({ frecuencia: v })}>
-            <option value="">Cualquier frecuencia</option>
-            {FRECUENCIAS.map((f) => <option key={f}>{f}</option>)}
-          </FilterSelect>
-        )}
-        <FilterSelect label="Filtrar por estatus" value={estado} onChange={(v) => set({ estado: v })}>
-          <option value="">Todos los estatus</option>
-          {ESTADOS_TAREA.map((e) => <option key={e}>{e}</option>)}
-        </FilterSelect>
-        <FilterSelect label="Filtrar por fecha" value={periodo} onChange={(v) => set({ periodo: v })}>
-          {PERIODOS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-        </FilterSelect>
-        <FiltroEtiquetas opciones={opcionesEtiquetas} value={etiquetas} onChange={(ids) => set({ etiquetas: ids.join(',') })}
-          vacio="Ninguna de estas tareas tiene etiquetas." />
-        {hayFiltros && <Button size="sm" variant="ghost" icon={<X className="size-4" />} onClick={limpiar}>Limpiar</Button>}
-      </div>
+
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-2.5">
+          <div role="group" aria-label="Vencimiento" className="flex flex-wrap items-center gap-1.5">
+            {atajos.map((a) => {
+              const activo = periodo === a.id
+              const urgente = a.id === 'vencidas' && a.n > 0
+              return (
+                <button key={a.id} type="button" aria-pressed={activo} onClick={() => set({ periodo: activo ? '' : a.id })}
+                  className={cn('inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-medium transition-colors',
+                    activo ? (urgente ? 'border-danger bg-danger-soft text-danger' : 'border-brand bg-brand-soft text-brand')
+                      : urgente ? 'border-danger/40 text-danger hover:bg-danger-soft' : 'border-border text-muted hover:border-border-strong hover:text-fg')}>
+                  {a.label}
+                  <span className={cn('rounded-full px-1.5 text-xs tabular-nums',
+                    urgente ? 'bg-danger text-surface' : activo ? 'bg-brand text-surface' : 'bg-surface-2')}>{a.n}</span>
+                </button>
+              )
+            })}
+          </div>
+          {q.data && (
+            <p className="text-sm text-muted sm:ml-auto" aria-live="polite">
+              <span className="font-medium text-fg tabular-nums">{abiertas.length}</span> {abiertas.length === 1 ? 'abierta' : 'abiertas'}
+              {abiertas.length !== tareas.length && <> de {tareas.length}</>}, <span className="tabular-nums">{formatHours(abiertas.reduce((s, t) => s + num(t.horas_asignadas), 0))}</span> por hacer
+            </p>
+          )}
+          {modo === 'tabla' && (
+            <div role="group" aria-label="Agrupar la tabla" className="inline-flex items-center gap-1.5 text-sm">
+              <span className="text-muted">Agrupar por</span>
+              <div className="inline-flex rounded-lg bg-surface-2 p-0.5">
+                {([['fecha', 'Vencimiento'], ['proyecto', 'Origen']] as const).map(([v, label]) => (
+                  <button key={v} type="button" aria-pressed={agrupar === v} onClick={() => set({ agrupar: v === 'fecha' ? '' : v })}
+                    className={cn('rounded-md px-2.5 py-0.5 text-sm font-medium transition-colors',
+                      agrupar === v ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg')}>{label}</button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </Card>
 
       {q.isPending ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{[...Array(4)].map((_, i) => <Skeleton key={i} className="h-48" />)}</div>
       ) : q.isError ? (
         <Card><ErrorState error={q.error} onRetry={() => q.refetch()} /></Card>
+      ) : tareas.length === 0 && tipo === 'soporte' && !(proyecto || frecuencia || estado || periodo || etiquetas.length || buscar.trim()) ? (
+        <Card><EmptyState icon={<LifeBuoy className="size-6" />} title="Sin soportes registrados"
+          description="Registra aquí lo que llega sin planearse (un incidente, una solicitud al momento) con las horas que tomó: cuentan en tu registro de horas y en la carga de operación."
+          action={<Button variant="primary" icon={<LifeBuoy className="size-4" />} onClick={onRegistrarSoporte}>Registrar soporte</Button>} /></Card>
       ) : tareas.length === 0 ? (
         <Card><EmptyState icon={<KanbanSquare className="size-6" />}
           title={hayFiltros ? 'Ninguna tarea coincide' : 'Sin tareas pendientes'}
           description={hayFiltros ? 'Prueba con otros filtros.'
             : propio ? 'Aquí aparecen las tareas que te asignen en proyectos y las de tus tareas recurrentes.' : 'Esta persona no tiene tareas abiertas.'}
           action={hayFiltros && <Button onClick={limpiar}>Limpiar filtros</Button>} /></Card>
+      ) : modo === 'tabla' ? (
+          <TablaTareas tareas={tareas} grupos={agrupar === 'fecha' ? gruposPorFecha() : gruposPorProyecto(tareas)} sinBuscador
+            etiqueta={propio ? 'Mis tareas' : 'Tareas de la persona'} clave={`mis-tareas-${agrupar}${tipo === 'soporte' ? '-soporte' : ''}`}
+            // Los soportes casi siempre se registran ya resueltos: en su vista, las finalizadas se ven de entrada.
+            plegadosIniciales={tipo === 'soporte' ? [] : ['finalizadas']} editaTodo={editaEnTabla} mueve={puedeMover}
+            onAbrir={(t) => setIdDetalle(t.id_tarea)} />
+      ) : modo === 'kanban' ? (
+        <KanbanBoard tareas={tareas} mostrarProyecto puedeMover={puedeMover}
+          onEditar={setEditando} puedeEditar={editable} onAbrir={(t) => setIdDetalle(t.id_tarea)} />
+      ) : modo === 'cronograma' ? (
+        <CronogramaTareas tareas={tareas} agruparPor="proyecto" onAbrir={(t) => setIdDetalle(t.id_tarea)} />
       ) : (
-        <>
-          <p className="text-sm text-muted">
-            {abiertas.length} abiertas de {tareas.length} · {formatHours(abiertas.reduce((s, t) => s + num(t.horas_asignadas), 0))} por hacer
-            {vencidas > 0 && <span className="font-medium text-danger"> · {vencidas} vencida{vencidas === 1 ? '' : 's'}</span>}
-          </p>
-          {modo === 'tabla' ? (
-            <TablaTareas tareas={tareas} grupos={agrupar === 'fecha' ? gruposPorFecha() : gruposPorProyecto(tareas)}
-              etiqueta={propio ? 'Mis tareas' : 'Tareas de la persona'} clave={`mis-tareas-${agrupar}`}
-              plegadosIniciales={['finalizadas']} editaTodo={editaEnTabla} mueve={puedeMover}
-              onAbrir={(t) => setIdDetalle(t.id_tarea)} />
-          ) : (
-            <KanbanBoard tareas={tareas} mostrarProyecto puedeMover={puedeMover}
-              onEditar={setEditando} puedeEditar={editable} onAbrir={(t) => setIdDetalle(t.id_tarea)} />
-          )}
-        </>
+        <CalendarioTareas tareas={tareas} onAbrir={(t) => setIdDetalle(t.id_tarea)} />
       )}
 
       {detalle && !editando && (

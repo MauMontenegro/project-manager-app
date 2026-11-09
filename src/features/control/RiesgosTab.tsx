@@ -176,18 +176,18 @@ function MaterializarModal({ p, riesgo, onClose }: { p: ProyectoDetalle; riesgo:
   const [origen, setOrigen] = useState<ResponsableOrigen>('Tercero')
   const [descripcion, setDescripcion] = useState('')
   return (
-    <Modal open onClose={onClose} title={`Materializar «${riesgo.titulo}»`} description="Se registra un bloqueo y el riesgo queda ligado a él."
+    <Modal open onClose={onClose} title={`Materializar «${riesgo.titulo}»`} description="Se registra una pausa y el riesgo queda ligado a ella."
       footer={<>
         <Button onClick={onClose} disabled={materializar.isPending}>Cancelar</Button>
         <Button variant="danger" icon={<AlertTriangle className="size-4" />} loading={materializar.isPending} disabled={p.es_conjunto && !tarea}
           onClick={() => materializar.mutate({
             id_proyecto: riesgo.id_proyecto, id_riesgo: riesgo.id_riesgo, id_tarea: tarea ? Number(tarea) : null,
             causa_raiz: causa, responsable_origen: origen, descripcion: emptyToNull(descripcion.trim()),
-          }, { onSuccess: () => { toast.success('Riesgo materializado: se registró el bloqueo'); onClose() } })}>Registrar bloqueo</Button>
+          }, { onSuccess: () => { toast.success('Riesgo materializado: se registró la pausa'); onClose() } })}>Registrar pausa</Button>
       </>}>
       <div className="space-y-4">
-        <SelectField label="Tarea bloqueada" value={tarea} onChange={(e) => setTarea(e.target.value)}
-          hint={p.es_conjunto ? 'En un conjunto, elige la tarea' : 'Sin tarea, el bloqueo es de la etapa actual'}>
+        <SelectField label="Tarea pausada" value={tarea} onChange={(e) => setTarea(e.target.value)}
+          hint={p.es_conjunto ? 'En un conjunto, elige la tarea' : 'Sin tarea, la pausa es de la etapa actual'}>
           {!p.es_conjunto && <option value="">Etapa actual del proyecto</option>}
           {p.es_conjunto && <option value="">Selecciona…</option>}
           {abiertas.map((t) => <option key={t.id_tarea} value={t.id_tarea}>{t.titulo}</option>)}

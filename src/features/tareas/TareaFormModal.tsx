@@ -116,15 +116,13 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
   const retrasa = !!tarea && !!fin && fin > tarea.fecha_fin
   const bloqueosCausa = useBloqueos({ id_tarea: tarea?.id_tarea, limit: 50 }, retrasa).data ?? []
 
-  // Límites del proyecto: sus fechas y las horas que quedan del presupuesto (sin contar esta tarea al editar).
-  const pInicio = proyecto.fecha_inicio
+  // Límites del proyecto: su fin y las horas que quedan del presupuesto (sin contar esta tarea al editar).
   const pFin = fechaFinProyecto(proyecto)
   // El presupuesto de un conjunto es la suma del de sus subproyectos: sus tareas propias no lo consumen.
   const presupuesto = proyecto.horas_presupuestadas == null || esConjunto ? null : num(proyecto.horas_presupuestadas)
   const disponibles = presupuesto == null ? null : presupuesto - num(proyecto.horas_en_tareas) + (tarea ? num(tarea.horas_asignadas) : 0)
   const dentroDelProyecto = (v: string) =>
-    !v || ((!pInicio || v >= pInicio) && (!pFin || v <= pFin)) ||
-    `Debe estar entre ${pInicio ? formatDate(pInicio) : 'el inicio'} y ${pFin ? formatDate(pFin) : 'el fin'} del proyecto`
+    !v || !pFin || v <= pFin || `No puede pasar del fin del proyecto (${formatDate(pFin)})`
 
   const onSubmit = (v: FormValues) => {
     const body = {
@@ -154,7 +152,7 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
   return (
     <Modal open onClose={onClose} title={tarea ? 'Editar tarea' : esConjunto ? 'Nueva tarea general' : 'Nueva tarea'}
       description={esConjunto
-        ? 'Tarea del proyecto conjunto que no pertenece a ningún departamento (p. ej. de coordinación). Puede ir en una etapa del proyecto general; no cuenta en el avance, que se consolida de los subproyectos.'
+        ? 'Tarea del proyecto conjunto que no pertenece a ningún departamento (p. ej. de coordinación). Puede ir en una etapa del proyecto general. Cuenta en el avance del conjunto por sus horas, junto con los subproyectos.'
         : 'La tarea solo la puede mover la persona asignada o quien gestiona el proyecto. Al finalizarla se actualiza el avance.'}
       footer={<>
         {tarea && (confirmando ? (
@@ -171,7 +169,7 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
           <div>
             <dt className="text-xs text-muted">Fechas del proyecto</dt>
             <dd className="font-medium tabular-nums">
-              {pInicio || pFin ? `${pInicio ? formatDate(pInicio) : 'Sin inicio'} → ${pFin ? formatDate(pFin) : 'Sin fin'}` : 'Sin fechas definidas'}
+              {`${proyecto.fecha_inicio ? formatDate(proyecto.fecha_inicio) : 'Sin iniciar'} → ${pFin ? formatDate(pFin) : 'Sin fin'}`}
             </dd>
           </div>
           <div>
@@ -225,9 +223,9 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
                 },
               })} />
           )}
-          <TextField type="date" label="Inicio" required min={pInicio ?? undefined} max={pFin ?? undefined} error={errors.fecha_inicio?.message}
+          <TextField type="date" label="Inicio" required max={pFin ?? undefined} error={errors.fecha_inicio?.message}
             {...register('fecha_inicio', { required: 'Obligatorio', validate: dentroDelProyecto })} />
-          <TextField type="date" label="Fecha límite" required min={inicio || pInicio || undefined} max={pFin ?? undefined} error={errors.fecha_fin?.message}
+          <TextField type="date" label="Fecha límite" required min={inicio || undefined} max={pFin ?? undefined} error={errors.fecha_fin?.message}
             {...register('fecha_fin', {
               required: 'Obligatorio',
               validate: (v) => (inicio && v < inicio ? 'No puede ser anterior al inicio' : dentroDelProyecto(v)),
@@ -245,7 +243,7 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
             <TextArea label="Motivo del retraso" required rows={2} maxLength={1000} error={errors.motivo_cambio?.message}
               {...register('motivo_cambio', { validate: (v) => !retrasa || v.trim() !== '' || 'Indica por qué se retrasa' })} />
             {bloqueosCausa.length > 0 && (
-              <SelectField label="¿Lo causó un bloqueo?" hint="Así el desfase se atribuye a esa causa y origen." {...register('id_bloqueo_causa')}>
+              <SelectField label="¿Lo causó una pausa?" hint="Así el desfase se atribuye a esa causa y origen." {...register('id_bloqueo_causa')}>
                 <option value="">No</option>
                 {bloqueosCausa.map((b) => (
                   <option key={b.id_bloqueo} value={b.id_bloqueo}>

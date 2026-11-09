@@ -48,7 +48,7 @@ export default function Bloqueos() {
 
   return (
     <>
-      <PageHeader title="Bloqueos y desfases"
+      <PageHeader title="Pausas y desfases"
         description="Qué detiene a las tareas, cuánto tiempo hábil cuesta y cuánto se han desviado del plan original."
         actions={<>
           <FilterSelect label="Departamento" value={departamento}
@@ -56,19 +56,19 @@ export default function Bloqueos() {
             <option value="">Todos los departamentos</option>
             {DEPARTAMENTOS_PROYECTO.map((d) => <option key={d}>{d}</option>)}
           </FilterSelect>
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Reportar bloqueo</Button>
+          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Reportar pausa</Button>
         </>} />
 
-      <AvisoEquipoTrabajo que="los bloqueos y desfases" />
+      <AvisoEquipoTrabajo que="las pausas y desfases" />
       <div className="space-y-6">
         <PanelBloqueos departamento={departamento || undefined} idEquipoTrabajo={equipo} porProyecto />
 
         <Card>
-          <CardHeader title="Registro de bloqueos" subtitle="Abiertos primero; su tiempo sigue contando hasta resolverlos." />
+          <CardHeader title="Registro de pausas" subtitle="Abiertas primero; su tiempo sigue contando hasta cerrarlas." />
           <div className="flex flex-wrap items-center gap-2 border-b border-border p-4">
-            <FilterSelect label="Estado del bloqueo" value={estado} onChange={reset((v) => setEstado(v as typeof estado))}>
-              <option value="abiertos">Abiertos</option>
-              <option value="cerrados">Resueltos</option>
+            <FilterSelect label="Estado de la pausa" value={estado} onChange={reset((v) => setEstado(v as typeof estado))}>
+              <option value="abiertos">Abiertas</option>
+              <option value="cerrados">Cerradas</option>
               <option value="">Todos</option>
             </FilterSelect>
             <FilterSelect label="Proyecto" value={proyecto} onChange={reset(setProyecto)}>
@@ -91,8 +91,8 @@ export default function Bloqueos() {
           ) : q.isError ? (
             <ErrorState error={q.error} onRetry={() => q.refetch()} />
           ) : q.data.length === 0 && offset === 0 ? (
-            <EmptyState icon={<AlertOctagon className="size-6" />} title="No hay bloqueos con estos filtros"
-              description={estado === 'abiertos' ? 'Ninguna tarea está detenida en este momento.' : 'Prueba ajustando los filtros.'} />
+            <EmptyState icon={<AlertOctagon className="size-6" />} title="No hay pausas con estos filtros"
+              description={estado === 'abiertos' ? 'Ninguna tarea está en pausa en este momento.' : 'Prueba ajustando los filtros.'} />
           ) : (
             <>
               <BloqueosTable bloqueos={q.data} dimmed={q.isPlaceholderData} mostrarProyecto />

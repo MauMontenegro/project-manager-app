@@ -18,6 +18,9 @@ const widths = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
 
+// Modales abiertos, del más antiguo al más reciente: solo el de arriba atiende el teclado (Escape no cierra los de abajo).
+const pila: symbol[] = []
+
 export function Modal({ open, onClose, title, description, size = 'md', children, footer }: Props) {
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
@@ -36,7 +39,10 @@ export function Modal({ open, onClose, title, description, size = 'md', children
       panel.current?.querySelector<HTMLElement>(FOCUSABLE)
     first?.focus()
 
+    const yo = Symbol()
+    pila.push(yo)
     const onKey = (e: KeyboardEvent) => {
+      if (pila[pila.length - 1] !== yo) return
       if (e.key === 'Escape') {
         e.stopPropagation()
         onCloseRef.current()
@@ -51,6 +57,7 @@ export function Modal({ open, onClose, title, description, size = 'md', children
     document.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('keydown', onKey)
+      pila.splice(pila.indexOf(yo), 1)
       document.body.style.overflow = prevOverflow
       previous?.focus?.()
     }

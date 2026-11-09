@@ -56,13 +56,13 @@ export function BloqueoFormModal({ idProyecto, tarea, onClose }: { idProyecto?: 
       descripcion: v.descripcion.trim() || null, responsable_resolucion: v.responsable_resolucion.trim() || null,
       fecha_compromiso: v.fecha_compromiso || null, fecha_inicio_bloqueo: localToISO(v.inicio),
     },
-    { onSuccess: () => { toast.success('Bloqueo reportado: la tarea queda marcada y su tiempo empieza a contar'); onClose() } },
+    { onSuccess: () => { toast.success('Pausa reportada: la tarea queda marcada y su tiempo empieza a contar'); onClose() } },
   )
 
   return (
-    <Modal open onClose={onClose} size="lg" title="Reportar bloqueo"
-      description={tarea ? `«${tarea.titulo}» quedará marcada como bloqueada hasta que se resuelva. Su estatus no cambia.`
-        : 'La tarea quedará marcada como bloqueada hasta que se resuelva. Su estatus no cambia.'}
+    <Modal open onClose={onClose} size="lg" title="Reportar pausa"
+      description={tarea ? `«${tarea.titulo}» quedará marcada como pausada hasta que se reanude. Su estatus no cambia.`
+        : 'La tarea quedará marcada como pausada hasta que se reanude. Su estatus no cambia.'}
       footer={<>
         <Button onClick={onClose} disabled={mutation.isPending}>Cancelar</Button>
         <Button variant="primary" type="submit" form={formId} loading={mutation.isPending}>Reportar</Button>
@@ -76,8 +76,8 @@ export function BloqueoFormModal({ idProyecto, tarea, onClose }: { idProyecto?: 
               .filter((p) => !ESTADOS_FINALES.includes(p.estado_proyecto))
               .map((p) => <option key={p.id_proyecto} value={p.id_proyecto}>{p.nombre_proyecto}</option>)}
           </SelectField>
-          <SelectField key={`t-${opciones.length}`} label="Tarea bloqueada" required disabled={!proyectoSel} error={errors.id_tarea?.message}
-            hint={proyectoSel && !tareas.isPending && opciones.length === 0 ? 'No hay tareas abiertas que puedas bloquear en este proyecto.' : undefined}
+          <SelectField key={`t-${opciones.length}`} label="Tarea pausada" required disabled={!proyectoSel} error={errors.id_tarea?.message}
+            hint={proyectoSel && !tareas.isPending && opciones.length === 0 ? 'No hay tareas abiertas que puedas pausar en este proyecto.' : undefined}
             {...register('id_tarea', { required: 'Obligatorio', onChange: () => setValue('id_etapa', '') })}>
             <option value="">{proyectoSel ? 'Selecciona una tarea…' : 'Primero elige un proyecto'}</option>
             {opciones.map((t) => (
@@ -107,12 +107,12 @@ export function BloqueoFormModal({ idProyecto, tarea, onClose }: { idProyecto?: 
         <div className="grid gap-4 sm:grid-cols-3">
           <TextField label="Quién lo destraba" maxLength={150} placeholder="Persona, área o empresa" {...register('responsable_resolucion')} />
           <TextField type="date" label="Compromiso de solución" min={todayISO()} {...register('fecha_compromiso')} />
-          <TextField type="datetime-local" label="Bloqueada desde" required error={errors.inicio?.message}
+          <TextField type="datetime-local" label="Pausada desde" required error={errors.inicio?.message}
             max={isoToLocal(new Date().toISOString())}
             {...register('inicio', { required: 'Obligatorio' })} />
         </div>
         <p className="text-xs text-muted">
-          El tiempo bloqueado se cuenta en días y horas hábiles del calendario laboral, desde el inicio hasta que se marque como resuelto.
+          El tiempo en pausa se cuenta en días y horas hábiles del calendario laboral, desde el inicio hasta que se reanude.
           Las esperas por dependencias se registran solas.
         </p>
         <FormError error={mutation.error} />

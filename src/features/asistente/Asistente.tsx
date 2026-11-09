@@ -23,7 +23,7 @@ interface Mensaje {
 
 const SUGERENCIAS = [
   '¿Qué debería atender primero hoy?',
-  '¿Qué está bloqueado en mis proyectos y desde cuándo?',
+  '¿Qué está en pausa en mis proyectos y desde cuándo?',
   '¿Cómo van mis proyectos?',
   '¿Quién está sobrecargado esta semana?',
 ]

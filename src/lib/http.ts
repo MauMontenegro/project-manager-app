@@ -33,7 +33,7 @@ export class ApiError extends Error {
   }
 }
 
-type Query = Record<string, string | number | boolean | number[] | undefined | null>
+type Query = Record<string, string | number | boolean | number[] | string[] | undefined | null>
 
 /** Lo registra el proveedor de autenticación: token vigente y qué hacer ante un 401. */
 let getToken: () => Promise<string | null> = async () => null

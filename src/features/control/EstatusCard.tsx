@@ -34,9 +34,9 @@ export function EstatusCard({ p }: { p: ProyectoDetalle }) {
           {puede && <Button size="sm" icon={<PenLine className="size-4" />} onClick={() => setEscribiendo(true)}>{deEstaSemana ? 'Editar el de esta semana' : 'Escribir el de esta semana'}</Button>}
         </div>} />
       {q.isPending ? <div className="p-5"><Skeleton className="h-24" /></div> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
-        : !ultimo ? <p className="p-5 text-sm text-muted">Sin reportes todavía.</p> : (
+        : !ultimo ? <p className="px-5 pb-5 text-sm text-muted">Sin reportes todavía.</p> : (
           <>
-            {!deEstaSemana && <p className="border-b border-border bg-warn-soft px-5 py-2 text-xs text-warn">Falta el reporte de esta semana.</p>}
+            {!deEstaSemana && <p className="mx-5 mb-3 rounded-md bg-warn-soft px-3 py-2 font-mono text-xs text-warn">Falta el reporte de esta semana.</p>}
             <Reporte r={ultimo} />
           </>
         )}
@@ -60,19 +60,19 @@ export function EstatusCard({ p }: { p: ProyectoDetalle }) {
 function Reporte({ r }: { r: ReporteEstatus }) {
   const bloque = (titulo: string, texto: string | null, alerta = false) => texto && (
     <div>
-      <p className={cn('text-xs font-medium tracking-wide uppercase', alerta ? 'text-warn' : 'text-muted')}>{titulo}</p>
-      <p className="mt-0.5 text-sm whitespace-pre-line">{texto}</p>
+      <h3 className={cn('text-sm font-medium', alerta ? 'text-warn' : 'text-fg')}>{titulo}</h3>
+      <p className="mt-0.5 max-w-[68ch] text-sm leading-relaxed whitespace-pre-line text-muted">{texto}</p>
     </div>
   )
   return (
-    <div className="space-y-3 p-5">
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">
+    <div className="space-y-4 px-5 pt-1 pb-5">
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted tabular-nums">
         <span className="flex items-center gap-1.5">Lectura del líder <SemaforoBadge value={r.semaforo_lider} /></span>
         <span className="flex items-center gap-1.5">Plazo <SemaforoBadge value={r.semaforo} /></span>
         {r.semaforo_costo && <span className="flex items-center gap-1.5">Costo <SemaforoBadge value={r.semaforo_costo} /></span>}
         <span>Avance {Math.round(num(r.porcentaje_avance))} %</span>
         {r.fecha_proyectada && <span>Fin proyectado {formatDate(r.fecha_proyectada)}</span>}
-        <span>· {formatDateTime(r.fecha)}</span>
+        <span>{formatDateTime(r.fecha)}</span>
       </p>
       {bloque('Logros', r.logros)}
       {bloque('Próximos pasos', r.proximos_pasos)}

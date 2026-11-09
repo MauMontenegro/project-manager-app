@@ -4,14 +4,14 @@ import { Check, Layers, Plus, Trash2 } from 'lucide-react'
 import {
   useAreas, useCreateProyecto, useEmpresas, useEtiquetas, useHorasLaborales, usePlantillasProyecto, useUpdateProyecto,
   useUsuarios, useEquiposTrabajo } from '@/api/hooks'
-import { useAuth, usePermisos } from '@/auth/AuthProvider'
+import { usePermisos } from '@/auth/AuthProvider'
 import { Button } from '@/components/ui/Button'
 import { SelectField, TextArea, TextField } from '@/components/ui/Field'
 import { FormError } from '@/components/ui/Feedback'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/cn'
-import { emptyToNull, formatHours, num } from '@/lib/format'
+import { emptyToNull, formatHours, num, todayISO } from '@/lib/format'
 import {
   DEPARTAMENTOS_PROYECTO, NIVELES_IMPACTO, type AmbitoPlantilla, type DepartamentoProyecto, type Empresa, type NivelImpacto,
   type ProyectoDetalle, type Solicitud, type Usuario,
@@ -26,7 +26,6 @@ interface FormValues {
   alcance: string
   fuera_de_alcance: string
   lider_id: string
-  fecha_inicio: string
   fecha_tentativa: string
   fecha_comprometida: string
   horas_presupuestadas: string
@@ -63,23 +62,18 @@ const TIPOS_PO: Array<{ id: TipoProductOwner; label: string }> = [
 const required = 'Este campo es obligatorio'
 const notBlank = (v: string) => v.trim() !== '' || required
 
-/** Crea un proyecto o, si recibe `proyecto`, edita sus campos editables. Al crear, el tipo sale de los
- * departamentos elegidos: con uno es un proyecto del departamento; con varios, un proyecto conjunto. */
-export function ProyectoFormModal({ proyecto, solicitud, departamentoInicial, equipoTrabajoInicial, onClose, onSaved }: {
+/** Aprueba una `solicitud` creando su proyecto o, si recibe `proyecto`, edita sus campos editables. Al crear, el tipo
+ * sale de los departamentos elegidos: con uno es un proyecto del departamento; con varios, un proyecto conjunto. */
+export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
   proyecto?: ProyectoDetalle
-  /** Al crear: la solicitud de demanda de la que nace (precarga sus datos y la pasa a «En Ejecución»). */
+  /** Al crear: la solicitud que se aprueba (precarga sus datos y la pasa a «En Ejecución»). */
   solicitud?: Solicitud
-  /** Al crear: el departamento preseleccionado (el espacio desde el que se crea). */
-  departamentoInicial?: DepartamentoProyecto
-  /** Al crear: el equipo de trabajo preseleccionado (el activo en la barra lateral). */
-  equipoTrabajoInicial?: number
   onClose: () => void
   onSaved?: (p: ProyectoDetalle) => void
 }) {
   const editing = !!proyecto
   const formId = useId()
   const toast = useToast()
-  const { sesion } = useAuth()
   const permisos = usePermisos()
   const create = useCreateProyecto()
   const update = useUpdateProyecto(proyecto?.id_proyecto ?? 0)
@@ -94,13 +88,9 @@ export function ProyectoFormModal({ proyecto, solicitud, departamentoInicial, eq
   const todasAreas = useAreas()
   const areaPO = todasAreas.data?.find((a) => a.id_area === proyecto?.product_owner_id_area)
 
-  // Departamentos en los que quien edita puede crear un proyecto propio o al que puede moverlo.
-  // Al crear: donde puede crear (Gerente o Líder, el suyo). Al mover: solo Gerente o Administrador.
-  const permitidos = DEPARTAMENTOS_PROYECTO.filter((d) => d === proyecto?.departamento
-    || (proyecto ? permisos.gestionaDepartamentoProyecto(d) : permisos.creaProyectosEn(d)))
+  // Al editar: departamentos a los que puede moverlo (solo Gerente o Administrador).
+  const permitidos = DEPARTAMENTOS_PROYECTO.filter((d) => d === proyecto?.departamento || permisos.gestionaDepartamentoProyecto(d))
   const esSubproyecto = !!proyecto?.id_proyecto_padre
-  const sugerido = departamentoInicial ?? solicitud?.departamento ?? undefined
-  const inicial = sugerido && permitidos.includes(sugerido) ? sugerido : permitidos[0]
 
   const form = useForm<FormValues>({
     defaultValues: {
@@ -109,9 +99,8 @@ export function ProyectoFormModal({ proyecto, solicitud, departamentoInicial, eq
       problema_oportunidad: proyecto?.problema_oportunidad ?? solicitud?.descripcion_necesidad ?? '',
       alcance: proyecto?.alcance ?? '',
       fuera_de_alcance: proyecto?.fuera_de_alcance ?? '',
-      // Quien crea lidera por defecto.
-      lider_id: proyecto ? String(proyecto.lider_id) : sesion?.id_usuario ? String(sesion.id_usuario) : '',
-      fecha_inicio: proyecto?.fecha_inicio ?? '',
+      // Al aprobar se elige a conciencia: quien evalúa no suele ser quien lidera.
+      lider_id: proyecto ? String(proyecto.lider_id) : '',
       fecha_tentativa: proyecto?.fecha_tentativa ?? '',
       fecha_comprometida: proyecto?.fecha_comprometida ?? '',
       horas_presupuestadas: proyecto?.horas_presupuestadas != null ? String(num(proyecto.horas_presupuestadas)) : '',
@@ -122,12 +111,12 @@ export function ProyectoFormModal({ proyecto, solicitud, departamentoInicial, eq
         nivel_impacto: e.nivel_impacto,
         notas_impacto: e.notas_impacto ?? '',
       })) ?? (solicitud ? [{ id_empresa: String(solicitud.id_empresa), id_area: String(solicitud.id_area), nivel_impacto: 'Medio', notas_impacto: '' }] : []),
-      deptos: inicial ? [inicial] : [],
+      deptos: solicitud?.departamento ? [solicitud.departamento] : [],
       lideres: {},
       plantillas: {},
       departamento: proyecto?.departamento ?? '',
       etiquetas: proyecto?.etiquetas.map((e) => e.id_etiqueta) ?? [],
-      id_equipo_trabajo: String(proyecto ? proyecto.id_equipo_trabajo ?? '' : equipoTrabajoInicial ?? ''),
+      id_equipo_trabajo: String(proyecto?.id_equipo_trabajo ?? ''),
       po_tipo: proyecto?.product_owner_id != null ? 'usuario' : proyecto?.product_owner_nombre ? 'externo' : 'ninguno',
       product_owner_id: proyecto?.product_owner_id != null ? String(proyecto.product_owner_id) : '',
       po_nombre: proyecto?.product_owner_nombre ?? '',
@@ -164,24 +153,16 @@ export function ProyectoFormModal({ proyecto, solicitud, departamentoInicial, eq
   // Etiquetas nuevas: solo en los departamentos del proyecto que gestiona quien captura.
   const puedeCrearEn = DEPARTAMENTOS_PROYECTO.filter((d) => departamentosEtiquetas.includes(d) && permisos.gestionaDepartamentoProyecto(d))
 
-  const inicio = watch('fecha_inicio')
+  // El presupuesto automático y las fechas de fin parten del día de registro.
+  const registro = proyecto?.fecha_registro ?? todayISO()
   const fin = watch('fecha_comprometida') || watch('fecha_tentativa')
   const manual = watch('presupuesto_manual')
-  const calculo = useHorasLaborales(inicio || null, fin || null)
+  const calculo = useHorasLaborales(registro, fin || null)
   const enTareas = editing ? num(proyecto!.horas_en_tareas) : 0
-  const antesDelInicio = (v: string) => !v || !inicio || v >= inicio || 'No puede ser anterior al inicio'
+  const antesDelRegistro = (v: string) => !v || v >= registro || 'No puede ser anterior al registro del proyecto'
   const { fields, append, insert, remove } = useFieldArray({ control, name: 'empresas' })
 
-  // Un proyecto de un solo departamento lo crea su Gerente (o el Administrador); un conjunto, cualquier Gerente.
-  // Un Líder solo crea proyectos de su departamento (no conjuntos).
-  const validarDeptos = (lista: DepartamentoProyecto[]) =>
-    lista.length === 0 ? 'Elige al menos un departamento'
-      : lista.length > 1 && !permisos.gestionaEquipo ? 'Solo los Gerentes o el Administrador pueden crear proyectos conjuntos.'
-      : lista.length === 1 && !permitidos.includes(lista[0])
-        ? permisos.gestionaEquipo
-          ? `Solo puedes crear proyectos propios de ${permitidos.join(', ') || 'tu departamento'}. Para trabajar con ${lista[0]}, agrega también tu departamento y será un proyecto conjunto.`
-          : `Solo puedes crear proyectos de ${permitidos.join(', ') || 'tu departamento'}.`
-        : undefined
+  const validarDeptos = (lista: DepartamentoProyecto[]) => lista.length === 0 ? 'Elige al menos un departamento' : undefined
   const alternarDepto = (d: DepartamentoProyecto) => {
     const lista = deptos.includes(d) ? deptos.filter((x) => x !== d) : DEPARTAMENTOS_PROYECTO.filter((x) => x === d || deptos.includes(x))
     setValue('deptos', lista)
@@ -201,7 +182,6 @@ export function ProyectoFormModal({ proyecto, solicitud, departamentoInicial, eq
       alcance: v.alcance.trim(),
       fuera_de_alcance: v.fuera_de_alcance.trim(),
       lider_id: Number(v.lider_id),
-      fecha_inicio: emptyToNull(v.fecha_inicio),
       fecha_tentativa: emptyToNull(v.fecha_tentativa),
       fecha_comprometida: emptyToNull(v.fecha_comprometida),
       // null = cálculo automático (el backend lo calcula con el calendario laboral).
@@ -229,15 +209,15 @@ export function ProyectoFormModal({ proyecto, solicitud, departamentoInicial, eq
     }))
 
     const done = (p: ProyectoDetalle) => {
-      toast.success(editing ? 'Proyecto actualizado' : conjunto ? 'Proyecto conjunto creado' : 'Proyecto creado')
+      toast.success(editing ? 'Proyecto actualizado' : 'Solicitud aprobada: proyecto creado')
       onSaved?.(p)
       onClose()
     }
 
     if (editing) {
       // Las fechas y el presupuesto de un conjunto se consolidan de sus subproyectos.
-      const { fecha_inicio, fecha_tentativa, fecha_comprometida, horas_presupuestadas, ...resto } = base
-      const cambios = proyecto!.es_conjunto ? resto : { ...resto, fecha_inicio, fecha_tentativa, fecha_comprometida, horas_presupuestadas }
+      const { fecha_tentativa, fecha_comprometida, horas_presupuestadas, ...resto } = base
+      const cambios = proyecto!.es_conjunto ? resto : { ...resto, fecha_tentativa, fecha_comprometida, horas_presupuestadas }
       const depto = !proyecto!.es_conjunto && !esSubproyecto && v.departamento ? { departamento: v.departamento } : {}
       return update.mutate({ ...cambios, ...depto, empresas_impactadas }, { onSuccess: done })
     }
@@ -255,18 +235,18 @@ export function ProyectoFormModal({ proyecto, solicitud, departamentoInicial, eq
 
   const descripcion = editing
     ? proyecto!.es_conjunto ? 'Las fechas, el presupuesto, el avance y el semáforo se consolidan de los subproyectos.' : 'La etapa, el estatus y el avance se cambian con “Actualizar ciclo”.'
-    : undefined
+    : 'Asigna el líder y las áreas involucradas. El proyecto se crea sin iniciar.'
 
   return (
     <Modal
       open onClose={onClose} size="lg"
-      title={editing ? (proyecto!.es_conjunto ? 'Editar proyecto conjunto' : 'Editar proyecto') : conjunto ? 'Nuevo proyecto conjunto' : 'Nuevo proyecto'}
+      title={editing ? (proyecto!.es_conjunto ? 'Editar proyecto conjunto' : 'Editar proyecto') : conjunto ? 'Aprobar solicitud: proyecto conjunto' : 'Aprobar solicitud'}
       description={descripcion}
       footer={
         <>
           <Button onClick={onClose} disabled={mutation.isPending}>Cancelar</Button>
           <Button variant="primary" type="submit" form={formId} loading={mutation.isPending}>
-            {editing ? 'Guardar cambios' : conjunto ? `Crear proyecto conjunto (${deptos.length})` : 'Crear proyecto'}
+            {editing ? 'Guardar cambios' : conjunto ? `Aprobar y crear conjunto (${deptos.length})` : 'Aprobar y crear proyecto'}
           </Button>
         </>
       }
@@ -337,14 +317,14 @@ export function ProyectoFormModal({ proyecto, solicitud, departamentoInicial, eq
           {esSubproyecto ? (
             proyecto!.id_equipo_trabajo != null && (
               <p className="text-sm text-muted">
-                Línea de negocio: <span className="font-medium text-fg">{equiposTrabajo.data?.find((e) => e.id_equipo_trabajo === proyecto!.id_equipo_trabajo)?.nombre ?? '—'}</span> (la de su conjunto).
+                Equipo de trabajo: <span className="font-medium text-fg">{equiposTrabajo.data?.find((e) => e.id_equipo_trabajo === proyecto!.id_equipo_trabajo)?.nombre ?? '—'}</span> (el de su conjunto).
               </p>
             )
           ) : (
-            <SelectField key={`et-${equiposTrabajo.data?.length}`} label={<>Línea de negocio <Opcional /></>}
-              hint={conjunto ? 'Sus subproyectos la heredan.' : 'Línea de negocio a la que atiende (p. ej. Servicios Corporativos).'}
+            <SelectField key={`et-${equiposTrabajo.data?.length}`} label={<>Equipo de trabajo <Opcional /></>}
+              hint={conjunto ? 'Sus subproyectos lo heredan.' : 'Equipo que atiende el proyecto (p. ej. Servicios Corporativos).'}
               {...register('id_equipo_trabajo')}>
-              <option value="">Sin línea de negocio</option>
+              <option value="">Sin equipo de trabajo</option>
               {equiposTrabajo.data?.map((e) => <option key={e.id_equipo_trabajo} value={e.id_equipo_trabajo}>{e.nombre}</option>)}
             </SelectField>
           )}
@@ -376,18 +356,17 @@ export function ProyectoFormModal({ proyecto, solicitud, departamentoInicial, eq
         <Seccion titulo="Planificación" opcional
           descripcion={editing && conjunto ? undefined
             : conjunto ? 'Se copian a cada subproyecto, que luego las ajusta por su cuenta.'
-            : 'Las tareas deben caer entre el inicio y el fin (la comprometida o, si no hay, la tentativa).'}>
+            : 'Las tareas no pueden pasar del fin (el comprometido o, si no hay, el tentativo). La fecha de inicio se fija al iniciar el proyecto.'}>
           {editing && conjunto ? (
             <p className="rounded-lg border border-border bg-surface-2/50 px-3 py-2 text-sm text-muted">
               Las fechas y las horas presupuestadas se calculan a partir de los subproyectos.
             </p>
           ) : <>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <TextField type="date" label="Inicio" {...register('fecha_inicio')} />
+            <div className="grid gap-4 sm:grid-cols-2">
               <TextField type="date" label="Fin tentativo" hint="Estimación inicial" error={errors.fecha_tentativa?.message}
-                {...register('fecha_tentativa', { validate: antesDelInicio })} />
+                {...register('fecha_tentativa', { validate: antesDelRegistro })} />
               <TextField type="date" label="Fin comprometido" hint="Pactado; define el semáforo" error={errors.fecha_comprometida?.message}
-                {...register('fecha_comprometida', { validate: antesDelInicio })} />
+                {...register('fecha_comprometida', { validate: antesDelRegistro })} />
             </div>
             {!conjunto && (
               <div className="rounded-lg border border-border bg-surface-2/40 p-3">
@@ -407,7 +386,7 @@ export function ProyectoFormModal({ proyecto, solicitud, departamentoInicial, eq
                     })} />
                 ) : (
                   <p className="mt-1 text-sm tabular-nums">
-                    {!inicio || !fin ? <span className="text-muted">Se calculan con el calendario laboral al definir inicio y fin; mientras, sin límite.</span>
+                    {!fin ? <span className="text-muted">Se calculan con el calendario laboral al definir el fin; mientras, sin límite.</span>
                       : calculo.isPending ? <span className="text-muted">Calculando…</span>
                       : calculo.data ? <><strong>{formatHours(calculo.data.horas)}</strong> <span className="text-muted">· {calculo.data.dias_laborables} días laborables</span></>
                       : <span className="text-danger">No se pudo calcular.</span>}

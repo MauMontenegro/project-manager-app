@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { useQueryClient } from '@tanstack/react-query'
 import { keys, useSesion } from '@/api/hooks'
 import { ApiError, configureAuth, http } from '@/lib/http'
-import { DEPARTAMENTOS_PROYECTO, type Departamento, type ProyectoBase, type Sesion, type SesionToken } from '@/types/api'
+import type { Departamento, ProyectoBase, Sesion, SesionToken } from '@/types/api'
 import { guardarSesion, leerSesion } from './sesionLocal'
 
 const AUTH_ENABLED = import.meta.env.VITE_AUTH_ENABLED === 'true'
@@ -100,21 +100,15 @@ export function usePermisos() {
     const rol = sesion?.rol
     const esAdmin = rol === 'Administrador'
     const gestionaEquipo = esAdmin || rol === 'Gerente'
-    /** Administrador: en cualquier departamento. Gerente y Líder: en el suyo. */
-    const creaProyectosEn = (d: string | null | undefined) =>
-      esAdmin || ((rol === 'Gerente' || rol === 'Líder') && !!d && d === sesion?.departamento)
     return {
       esAdmin,
       gestionaEquipo,
-      creaProyectosEn,
-      /** Puede crear algún proyecto: Administrador, Gerente o Líder de un departamento con espacio de proyectos. */
-      creaProyectos: DEPARTAMENTOS_PROYECTO.some(creaProyectosEn),
       veCostos: gestionaEquipo,
       gestionaDepartamento: (d: Departamento | null | undefined) =>
         esAdmin || (rol === 'Gerente' && (d == null || d === sesion?.departamento)),
       esYo: (id: number) => sesion?.id_usuario === id,
       puedeAsignar: (liderId: number) => gestionaEquipo || sesion?.id_usuario === liderId,
-      /** Administrador o Gerente de ese departamento (crear proyectos ahí, editar su configuración). */
+      /** Administrador o Gerente de ese departamento (mover proyectos ahí, editar su configuración). */
       gestionaDepartamentoProyecto: (d: string | null | undefined) =>
         esAdmin || (rol === 'Gerente' && !!d && d === sesion?.departamento),
       /** Administrador y líder: siempre. Un conjunto, solo ellos; los demás, también el Gerente de su
@@ -122,6 +116,13 @@ export function usePermisos() {
       gestionaProyecto: (p: Pick<ProyectoBase, 'lider_id' | 'es_conjunto' | 'departamento'>) =>
         esAdmin || sesion?.id_usuario === p.lider_id
         || (!p.es_conjunto && rol === 'Gerente' && (p.departamento == null || p.departamento === sesion?.departamento)),
+      /** Editar el proyecto, moverlo en su ciclo e iniciarlo: quien lo gestiona y, en un conjunto, también los Gerentes
+       * de los departamentos que participan. */
+      editaProyecto: (p: Pick<ProyectoBase, 'lider_id' | 'es_conjunto' | 'departamento'> & { subproyectos: Pick<ProyectoBase, 'departamento'>[] }) =>
+        esAdmin || sesion?.id_usuario === p.lider_id
+        || (rol === 'Gerente' && (p.es_conjunto
+          ? p.subproyectos.some((s) => s.departamento === sesion?.departamento)
+          : p.departamento == null || p.departamento === sesion?.departamento)),
     }
   }, [sesion])
 }

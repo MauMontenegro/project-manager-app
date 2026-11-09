@@ -1,40 +1,50 @@
-import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CalendarOff, Lock, Plus, X } from 'lucide-react'
-import { useConfiguracion, useGuardarConfiguracion } from '@/api/hooks'
+import { Lock } from 'lucide-react'
 import { useAuth, usePermisos } from '@/auth/AuthProvider'
-import { Button } from '@/components/ui/Button'
-import { TextField } from '@/components/ui/Field'
-import { EmptyState, ErrorState, FormError, Skeleton } from '@/components/ui/Feedback'
-import { Card, CardHeader, PageHeader } from '@/components/ui/Layout'
+import { EmptyState } from '@/components/ui/Feedback'
+import { Card, PageHeader } from '@/components/ui/Layout'
 import { Tabs } from '@/components/ui/Tabs'
-import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/cn'
-import { formatDate, num, todayISO } from '@/lib/format'
+import { CalendarioLaboral } from '@/features/configuracion/CalendarioLaboral'
 import { CatalogoOrganizacion } from '@/features/configuracion/CatalogoOrganizacion'
 import { CatalogoProveedores } from '@/features/configuracion/CatalogoProveedores'
 import { CatalogoPuestosSkills } from '@/features/configuracion/CatalogoPuestosSkills'
-import { ConfiguracionConjuntos, ConfiguracionDepartamento } from '@/features/configuracion/ConfiguracionDepartamento'
-import { DEPARTAMENTOS_PROYECTO } from '@/types/api'
+import { CatalogoEtiquetas } from '@/features/configuracion/CatalogoEtiquetas'
+import { ConfiguracionPlantillas } from '@/features/configuracion/Plantillas'
+import { DEPARTAMENTOS_PROYECTO, type AmbitoPlantilla } from '@/types/api'
 
-const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
-const nombreDia = (iso: string) => DIAS[new Date(`${iso}T12:00:00`).getDay()]
+type Seccion = { id: string; label: string; descripcion: string; departamento?: AmbitoPlantilla }
 
-const SECCIONES = [
-  { id: 'calendario', label: 'Calendario laboral', descripcion: 'Con estos valores se calculan automáticamente las horas presupuestadas de los proyectos.' },
-  { id: 'infraestructura', label: 'Infraestructura', departamento: DEPARTAMENTOS_PROYECTO[0] },
-  { id: 'procesos', label: 'Procesos', departamento: DEPARTAMENTOS_PROYECTO[1] },
-  { id: 'desarrollo', label: 'Desarrollo de Software', departamento: DEPARTAMENTOS_PROYECTO[2] },
-  { id: 'conjuntos', label: 'Proyectos conjuntos', descripcion: 'Plantillas de fases del proyecto general que agrupa a varios departamentos.' },
-  { id: 'organizacion', label: 'Organización', descripcion: 'Empresas y áreas: la base para registrar proyectos, su impacto y sus Product Owners externos.' },
-  { id: 'proveedores', label: 'Proveedores', descripcion: 'Empresas externas que participan en proyectos con un contrato y a las que pertenecen los recursos externos del Equipo.' },
-  { id: 'puestos', label: 'Puestos y skills', descripcion: 'Catálogos del Equipo: el puesto de cada persona y sus skills.' },
-] as const
-type SeccionId = (typeof SECCIONES)[number]['id']
+/** Las secciones se agrupan por tarea: el calendario, las plantillas con las que nacen los proyectos y los catálogos.
+ * `?seccion=` conserva los ids anteriores (infraestructura, conjuntos, puestos…) para no romper enlaces guardados. */
+const GRUPOS: Array<{ id: string; label: string; secciones: Seccion[] }> = [
+  {
+    id: 'general', label: 'Calendario laboral', secciones: [
+      { id: 'calendario', label: 'Calendario laboral', descripcion: 'Con estos valores se calculan automáticamente las horas presupuestadas de los proyectos.' },
+    ],
+  },
+  {
+    id: 'plantillas', label: 'Plantillas de proyecto', secciones: [
+      ...DEPARTAMENTOS_PROYECTO.map((d) => ({
+        id: d === 'Desarrollo de Software' ? 'desarrollo' : d.toLowerCase(), label: d, departamento: d,
+        descripcion: `Etapas con las que nacen los proyectos de ${d}. Al crear uno se elige la plantilla; la base viene preseleccionada.`,
+      })),
+      { id: 'conjuntos', label: 'Proyectos conjuntos', departamento: 'General', descripcion: 'Etapas del proyecto general que agrupa a varios departamentos; su estatus se consolida de los subproyectos.' },
+    ],
+  },
+  {
+    id: 'catalogos', label: 'Catálogos', secciones: [
+      { id: 'etiquetas', label: 'Etiquetas', descripcion: 'Tipos de proyecto de cada departamento, para clasificarlos y filtrarlos.' },
+      { id: 'organizacion', label: 'Organización', descripcion: 'Empresas y áreas: la base para registrar proyectos, su impacto y sus Product Owners externos.' },
+      { id: 'proveedores', label: 'Proveedores', descripcion: 'Empresas externas que participan en proyectos con un contrato y a las que pertenecen los recursos externos del Equipo.' },
+      { id: 'puestos', label: 'Puestos y skills', descripcion: 'Catálogos del Equipo: el puesto de cada persona y sus skills.' },
+    ],
+  },
+]
 
-/** Configuración y catálogos: calendario laboral (solo Administrador); por departamento, sus etapas y etiquetas (su
- * Gerente o el Administrador las editan; los demás Gerentes las consultan); y los catálogos de organización,
- * proveedores, puestos y skills. */
+/** Configuración y catálogos: calendario laboral (solo Administrador); plantillas de fases por departamento y de
+ * conjuntos (las de un departamento las edita su Gerente o el Administrador; los demás Gerentes las consultan); y los
+ * catálogos de etiquetas, organización, proveedores, puestos y skills. */
 export default function Configuracion() {
   const { esAdmin, gestionaEquipo, gestionaDepartamentoProyecto } = usePermisos()
   const { sesion } = useAuth()
@@ -47,122 +57,43 @@ export default function Configuracion() {
       </>
     )
   }
-  const visibles = SECCIONES.filter((s) => s.id !== 'calendario' || esAdmin)
-  const propia = visibles.find((s) => 'departamento' in s && s.departamento === sesion?.departamento)
-  const seccion = visibles.find((s) => s.id === params.get('seccion')) ?? propia ?? visibles[0]
-  const cambiar = (id: SeccionId) => setParams({ seccion: id }, { replace: true })
+  const grupos = GRUPOS.filter((g) => g.id !== 'general' || esAdmin)
+  const todas = grupos.flatMap((g) => g.secciones)
+  const propia = todas.find((s) => s.departamento === sesion?.departamento)
+  const seccion = todas.find((s) => s.id === params.get('seccion')) ?? propia ?? todas[0]
+  const grupo = grupos.find((g) => g.secciones.includes(seccion))!
+  const irA = (id: string) => setParams({ seccion: id }, { replace: true })
+  // Al cambiar a Plantillas se abre la del propio departamento.
+  const entrada = (g: (typeof grupos)[number]) => (g.secciones.find((s) => s === propia) ?? g.secciones[0]).id
 
   return (
     <>
-      <PageHeader title="Configuración"
-        description={'departamento' in seccion ? `Etapas y etiquetas de los proyectos de ${seccion.departamento}.` : seccion.descripcion} />
-      <Tabs label="Secciones de configuración" value={seccion.id} onChange={cambiar}
-        tabs={visibles.map(({ id, label }) => ({ id, label }))} />
-      <div role="tabpanel" id={`panel-${seccion.id}`} aria-labelledby={`tab-${seccion.id}`} className="pt-6">
-        {'departamento' in seccion
-          ? <ConfiguracionDepartamento key={seccion.id} departamento={seccion.departamento}
-              editable={gestionaDepartamentoProyecto(seccion.departamento)} />
-          : seccion.id === 'conjuntos' ? <ConfiguracionConjuntos editable={gestionaEquipo} />
+      <PageHeader title="Configuración" description={seccion.descripcion} />
+      <Tabs label="Grupos de configuración" value={grupo.id}
+        onChange={(id) => irA(entrada(grupos.find((g) => g.id === id)!))}
+        tabs={grupos.map(({ id, label }) => ({ id, label }))} />
+      {grupo.secciones.length > 1 && (
+        <div role="group" aria-label={`Secciones de ${grupo.label}`} className="mt-4 flex flex-wrap gap-1">
+          {grupo.secciones.map((s) => (
+            <button key={s.id} type="button" aria-pressed={seccion.id === s.id} onClick={() => irA(s.id)}
+              className={cn('inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                seccion.id === s.id ? 'bg-surface text-fg shadow-sm ring-1 ring-border' : 'text-muted hover:bg-surface-2 hover:text-fg')}>
+              {s.label}
+              {s === propia && <span className="text-xs text-muted">· tuyo</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      <div role="tabpanel" id={`panel-${grupo.id}`} aria-labelledby={`tab-${grupo.id}`} className={grupo.secciones.length > 1 ? 'pt-4' : 'pt-6'}>
+        {seccion.departamento
+          ? <ConfiguracionPlantillas key={seccion.id} departamento={seccion.departamento}
+              editable={seccion.departamento === 'General' ? gestionaEquipo : gestionaDepartamentoProyecto(seccion.departamento)} />
+          : seccion.id === 'etiquetas' ? <CatalogoEtiquetas propio={sesion?.departamento} editable={gestionaDepartamentoProyecto} />
           : seccion.id === 'organizacion' ? <CatalogoOrganizacion />
           : seccion.id === 'proveedores' ? <CatalogoProveedores />
           : seccion.id === 'puestos' ? <CatalogoPuestosSkills />
           : <CalendarioLaboral />}
       </div>
-    </>
-  )
-}
-
-function CalendarioLaboral() {
-  const toast = useToast()
-  const q = useConfiguracion()
-  const guardar = useGuardarConfiguracion()
-  const [entreSemana, setEntreSemana] = useState('')
-  const [sabado, setSabado] = useState('')
-  const [dias, setDias] = useState<string[]>([])
-  const [nuevo, setNuevo] = useState('')
-
-  useEffect(() => {
-    if (!q.data) return
-    setEntreSemana(String(num(q.data.horas_entre_semana)))
-    setSabado(String(num(q.data.horas_sabado)))
-    setDias(q.data.dias_inactivos)
-  }, [q.data])
-
-  const errorHoras = (v: string) => v === '' ? 'Obligatorio' : Number(v) < 0 || Number(v) > 24 ? 'Entre 0 y 24' : undefined
-  const errorNuevo = nuevo && dias.includes(nuevo) ? 'Ya está en la lista'
-    : nuevo && nombreDia(nuevo) === 'domingo' ? 'El domingo nunca cuenta' : undefined
-  const sucio = !!q.data && (
-    Number(entreSemana) !== num(q.data.horas_entre_semana) || Number(sabado) !== num(q.data.horas_sabado)
-    || JSON.stringify(dias) !== JSON.stringify(q.data.dias_inactivos)
-  )
-  const valido = !errorHoras(entreSemana) && !errorHoras(sabado)
-
-  const agregar = () => {
-    if (!nuevo || errorNuevo) return
-    setDias((d) => [...d, nuevo].sort())
-    setNuevo('')
-  }
-
-  const onGuardar = () =>
-    guardar.mutate({ horas_entre_semana: entreSemana, horas_sabado: sabado, dias_inactivos: dias }, {
-      onSuccess: (r) => {
-        toast.success(r.proyectos_recalculados
-          ? `Configuración guardada · ${r.proyectos_recalculados} proyecto(s) recalculado(s)`
-          : 'Configuración guardada')
-        if (r.proyectos_excedidos) toast.info(`${r.proyectos_excedidos} proyecto(s) quedaron con más horas en tareas que presupuesto.`)
-      },
-    })
-
-  if (q.isPending) return <Skeleton className="h-80" />
-  if (q.isError) return <Card><ErrorState error={q.error} onRetry={() => q.refetch()} /></Card>
-
-  return (
-    <>
-      <div className="mb-4 flex justify-end">
-        <Button variant="primary" loading={guardar.isPending} disabled={!sucio || !valido} onClick={onGuardar}>Guardar cambios</Button>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="h-fit">
-          <CardHeader title="Horas por día" subtitle="El domingo nunca cuenta" />
-          <div className="grid gap-4 p-5 sm:grid-cols-2">
-            <TextField type="number" min={0} max={24} step="0.5" label="Lunes a viernes (h)" value={entreSemana}
-              error={errorHoras(entreSemana)} onChange={(e) => setEntreSemana(e.target.value)} />
-            <TextField type="number" min={0} max={24} step="0.5" label="Sábado (h)" value={sabado}
-              error={errorHoras(sabado)} hint="0 = el sábado no cuenta" onChange={(e) => setSabado(e.target.value)} />
-          </div>
-        </Card>
-
-        <Card>
-          <CardHeader title="Días desactivados" subtitle="Fechas que no cuentan como laborables (festivos, descansos…)" />
-          <div className="space-y-4 p-5">
-            <div className="flex items-end gap-2">
-              <TextField fieldClassName="flex-1" type="date" label="Agregar fecha" min={todayISO()} value={nuevo}
-                error={errorNuevo} onChange={(e) => setNuevo(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); agregar() } }} />
-              <Button icon={<Plus className="size-4" />} disabled={!nuevo || !!errorNuevo} onClick={agregar}>Agregar</Button>
-            </div>
-            {dias.length === 0 ? (
-              <EmptyState icon={<CalendarOff className="size-6" />} title="Ninguno" description="Todos los días cuentan según las horas por día." />
-            ) : (
-              <ul className="flex flex-wrap gap-2">
-                {dias.map((d) => (
-                  <li key={d} className={cn('inline-flex items-center gap-1 rounded-full border border-border py-1 pr-1 pl-3 text-sm tabular-nums', d < todayISO() && 'text-muted')}>
-                    <span className="capitalize">{nombreDia(d).slice(0, 3)}</span> {formatDate(d)}
-                    <button type="button" aria-label={`Quitar ${formatDate(d)}`} onClick={() => setDias((l) => l.filter((x) => x !== d))}
-                      className="rounded-full p-0.5 text-muted hover:bg-surface-2 hover:text-fg"><X className="size-3.5" /></button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </Card>
-      </div>
-
-      <p className="mt-4 text-sm text-muted">
-        Al guardar se recalculan las horas presupuestadas de los proyectos abiertos en cálculo automático (los ajustados a mano no cambian).
-      </p>
-      <FormError error={guardar.error} />
     </>
   )
 }

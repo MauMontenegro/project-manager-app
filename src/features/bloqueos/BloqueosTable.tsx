@@ -78,10 +78,10 @@ export function BloqueosTable({ bloqueos, mostrarProyecto, dimmed }: { bloqueos:
                   <span className={cn('font-medium', abierto ? 'text-fg' : '')}>{formatDiasHabiles(b.dias_impacto)}</span>
                   <span className="block text-xs text-muted">{formatNumber(b.horas_impacto, 1)} h</span>
                 </Td>
-                <Td>{abierto ? <Badge tone="danger" dot>Abierto</Badge> : <Badge tone="ok" dot>Resuelto</Badge>}</Td>
+                <Td>{abierto ? <Badge tone="danger" dot>Abierta</Badge> : <Badge tone="ok" dot>Cerrada</Badge>}</Td>
                 <Td>
                   <div className="flex justify-end gap-1">
-                    {abierto && puede && <Button size="sm" icon={<CheckCircle2 className="size-4" />} onClick={() => setClosing(b)}>Resolver</Button>}
+                    {abierto && puede && <Button size="sm" icon={<CheckCircle2 className="size-4" />} onClick={() => setClosing(b)}>Reanudar</Button>}
                     {!b.automatico && gestiona(b) && (
                       <IconButton label="Eliminar registro equivocado" onClick={() => setDeleting(b)}><Trash2 className="size-4" /></IconButton>
                     )}
@@ -95,13 +95,13 @@ export function BloqueosTable({ bloqueos, mostrarProyecto, dimmed }: { bloqueos:
 
       {closing && <CerrarBloqueoModal bloqueo={closing} onClose={() => setClosing(null)} />}
       <ConfirmDialog
-        open={!!deleting} title="Eliminar bloqueo" confirmLabel="Eliminar" danger loading={del.isPending} error={del.error}
+        open={!!deleting} title="Eliminar pausa" confirmLabel="Eliminar" danger loading={del.isPending} error={del.error}
         onClose={() => { setDeleting(null); del.reset() }}
         onConfirm={() => deleting && del.mutate(deleting.id_bloqueo, {
-          onSuccess: () => { toast.success('Bloqueo eliminado'); setDeleting(null) },
+          onSuccess: () => { toast.success('Pausa eliminada'); setDeleting(null) },
         })}
       >
-        <p>Úsalo solo si el registro fue un error: se borra y deja de contar en el tiempo bloqueado. Si el bloqueo fue real, márcalo como resuelto.</p>
+        <p>Úsalo solo si el registro fue un error: se borra y deja de contar en el tiempo en pausa. Si la pausa fue real, ciérrala al reanudar la tarea.</p>
       </ConfirmDialog>
     </>
   )

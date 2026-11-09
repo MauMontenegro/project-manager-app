@@ -1,19 +1,19 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { http } from '@/lib/http'
 import type {
-  Area, AreaCreate, Asignacion, ConfiguracionGuardada, EventoTarea, Involucrado, Notificaciones, ConfiguracionLaboral, HorasLaborales, AsignacionCreate, AsignacionPersona, Ausencia, AusenciaCreate, Bitacora, Bloqueo,
+  Area, AreaCreate, Asignacion, ConfiguracionGuardada, EventoTarea, Involucrado, Notificacion, Notificaciones, ConfiguracionLaboral, HorasLaborales, AsignacionCreate, AsignacionPersona, Ausencia, AusenciaCreate, Bitacora, Bloqueo,
   BloqueoCreate, BloqueosFiltro, BloqueoUpdate, CapacidadFiltro, CapacidadPersona, Departamento, Empresa,
   EmpresaCreate, EmpresasEliminadas, CambioCiclo, DepartamentoProyecto, Etapa, EtapaUpdate, Etiqueta, EtiquetaIn,
   AmbitoPlantilla, PlantillaEtapaIn, PlantillaProyecto, SubproyectoIn, NivelSkill, Paginado, Proyecto, ProyectoCreate,
   ProyectoDetalle, ProyectosFiltro, ProyectoUpdate, Puesto, PuestoCreate, Sesion, SkillCatalogo, Tarea, TareaCreate,
-  TareaUpdate, TipoRecurso,
+  TareaUpdate, TipoRecurso, SoporteCreate,
   SkillAsignada, Usuario, UsuarioCreate, UsuarioUpdate,
   TareaRecurrente, TareaRecurrenteCreate, TareaRecurrenteUpdate, TareasRecurrentesFiltro, Reprogramacion, ResumenBloqueos,
   EquipoTrabajo, EquipoTrabajoIn,
   CanalChat, EnvioIn, EnvioReporte, ResultadoEnvio, EstadoCalendario, ReunionesMes,
   CostoProyecto, Hito, HitoCreate, HitoEstadoIn, HitoUpdate,
   ContratoIn, ContratoProveedor, ContratoProyecto, ContratoUpdate, PagoIn, PagoUpdate, Proveedor, ProveedorIn, ProveedorUpdate,
-  CatalogoReporte, ConsultaReporte, ResultadoReporte, DashboardsReporte, DashboardReporte, DashboardIn, DashboardUpdate,
+  CatalogoReporte, ConsultaReporte, ResultadoReporte, DashboardsReporte, DashboardReporte, DashboardIn, DashboardUpdate, CapaCalendario, EventoCalendario,
 } from '@/types/api'
 
 export const keys = {
@@ -185,8 +185,9 @@ export function useActualizarPerfil() {
 export const useAsignacionesPersona = (id: number) =>
   useQuery({ queryKey: keys.asignacionesPersona(id), queryFn: () => http.get<AsignacionPersona[]>(`/usuarios/${id}/asignaciones`) })
 
+/** Los últimos 10 cambios de la persona, del más reciente al más antiguo. */
 export const useBitacoraPersona = (id: number) =>
-  useQuery({ queryKey: keys.bitacora(id), queryFn: () => http.get<Bitacora[]>(`/usuarios/${id}/bitacora`, { limit: 30 }) })
+  useQuery({ queryKey: keys.bitacora(id), queryFn: () => http.get<Bitacora[]>(`/usuarios/${id}/bitacora`, { limit: 10 }) })
 
 /** Cambios en el Equipo afectan listas, fichas, catálogo de skills, capacidad y bitácora. */
 const invalidarEquipo = (qc: ReturnType<typeof useQueryClient>) =>
@@ -253,6 +254,19 @@ export const useProyectos = (filtro: ProyectosFiltro = {}) =>
     placeholderData: keepPreviousData,
   })
 
+/** Fechas del calendario del portafolio (hitos, etapas, tareas, bloqueos, pagos, ausencias, riesgos) de esos proyectos
+ * entre `desde` y `hasta` (ISO, hasta 62 días) y, además, todo lo abierto cuya fecha ya pasó (lo atrasado), sea del mes
+ * que sea. Sin proyectos o sin capas, no consulta. */
+export const useCalendarioProyectos = (ids: number[], desde: string, hasta: string, capas: CapaCalendario[]) => {
+  const params = { ids: ids.join(','), desde, hasta, capas, atrasados: true }
+  return useQuery({
+    queryKey: ['calendario-proyectos', params],
+    queryFn: () => http.get<EventoCalendario[]>('/calendario-proyectos', params),
+    enabled: ids.length > 0 && capas.length > 0,
+    placeholderData: keepPreviousData,
+  })
+}
+
 /** Solo el `total` con los filtros dados (una llamada ligera, `limit=1`). */
 export const useProyectosTotal = (filtro: Omit<ProyectosFiltro, 'limit' | 'offset'>) =>
   useQuery({
@@ -267,7 +281,11 @@ export function useCreateProyecto() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: ProyectoCreate) => http.post<ProyectoDetalle>('/proyectos', body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['proyectos'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['proyectos'] })
+      qc.invalidateQueries({ queryKey: ['demanda'] })
+      qc.invalidateQueries({ queryKey: keys.notificaciones })
+    },
   })
 }
 
@@ -276,6 +294,17 @@ export function useUpdateProyecto(id: number) {
   return useMutation({
     mutationFn: (body: ProyectoUpdate) => http.patch<ProyectoDetalle>(`/proyectos/${id}`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['proyectos'] }),
+  })
+}
+
+export function useIniciarProyecto(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => http.post<ProyectoDetalle>(`/proyectos/${id}/iniciar`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['proyectos'] })
+      qc.invalidateQueries({ queryKey: keys.etapas(id) })
+    },
   })
 }
 
@@ -449,6 +478,13 @@ export function useUpdateEtapa(id_proyecto: number) {
 }
 
 // ---------- Asignaciones ----------
+/** Proyectos abiertos de la persona, de cualquier departamento, para quien la va a asignar en `id_proyecto`. */
+export const useProyectosDeCandidato = (id_proyecto: number, id_usuario: number) =>
+  useQuery({
+    queryKey: [...keys.asignacionesPersona(id_usuario), 'candidato', id_proyecto],
+    queryFn: () => http.get<AsignacionPersona[]>(`/proyectos/${id_proyecto}/asignaciones/candidatos/${id_usuario}/proyectos`),
+  })
+
 export const useAsignaciones = (id_proyecto: number) =>
   useQuery({
     queryKey: keys.asignaciones(id_proyecto),
@@ -722,7 +758,7 @@ function useInvalidarTareas() {
     // Las tareas cuentan en la carga (capacidad) y en las horas en tareas de cada asignación.
     // Borrar una tarea borra sus hitos; el costo cuelga de 'proyectos'.
     // El avance de un proveedor sale de sus tareas.
-    for (const key of [['tareas'], ['proyectos'], ['etapas'], ['asignaciones'], ['capacidad'], ['hitos'], ['contratos']]) qc.invalidateQueries({ queryKey: key })
+    for (const key of [['tareas'], ['proyectos'], ['etapas'], ['asignaciones'], ['capacidad'], ['hitos'], ['contratos'], ['horas']]) qc.invalidateQueries({ queryKey: key })
   }
 }
 
@@ -731,6 +767,16 @@ export function useCreateTarea(id_proyecto: number) {
   return useMutation({
     mutationFn: (body: TareaCreate) => http.post<Tarea>(`/proyectos/${id_proyecto}/tareas`, body),
     onSuccess: invalidar,
+  })
+}
+
+/** Registra un soporte (evento no planeado) con sus horas: entra a Mis tareas y al registro de horas. */
+export function useRegistrarSoporte() {
+  const qc = useQueryClient()
+  const invalidar = useInvalidarTareas()
+  return useMutation({
+    mutationFn: (body: SoporteCreate) => http.post<Tarea>('/tareas/soporte', body),
+    onSuccess: () => { invalidar(); qc.invalidateQueries({ queryKey: ['horas'] }) },
   })
 }
 
@@ -867,8 +913,9 @@ export const useNotificaciones = () =>
 export function useLeerNotificacion() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id_mencion?: number) =>
-      http.post<void>(id_mencion ? `/notificaciones/${id_mencion}/leer` : '/notificaciones/leer-todas'),
+    mutationFn: (n?: Pick<Notificacion, 'id_mencion' | 'id_aviso'>) =>
+      http.post<void>(n?.id_aviso ? `/notificaciones/solicitudes/${n.id_aviso}/leer`
+        : n?.id_mencion ? `/notificaciones/${n.id_mencion}/leer` : '/notificaciones/leer-todas'),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.notificaciones }),
   })
 }

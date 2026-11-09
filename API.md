@@ -143,13 +143,13 @@ Orden de creación obligatorio (por FKs): **Empresa → Área → Usuario → Pr
    - Se avanza solo a la **siguiente** etapa; se puede **regresar** a cualquier anterior (retrabajo).
    - El estatus debe estar entre los permitidos por la etapa. Al cambiar de etapa sin indicar estatus se usa `Activo`.
    - **Avance**: cada etapa aporta 20 % × tareas `Finalizado` / tareas de la etapa. Una etapa sin tareas aporta su 20 % si ya se pasó y 0 % si es la actual o posterior. Un proyecto `Completado` está al 100 %. El avance no se envía nunca.
-   - **Avance automático**: al finalizar la última tarea pendiente de la etapa actual, el proyecto pasa solo a la siguiente etapa como `Activo` (en la etapa 5 queda `Completado`). Un proyecto `Sin Iniciar` pasa a `Activo` en cuanto una de sus tareas sale de `Pendiente`. Los cambios manuales de ciclo no disparan este avance (así se puede regresar a una etapa ya terminada).
+   - **Avance automático**: al finalizar la última tarea pendiente de la etapa actual, el proyecto pasa solo a la siguiente etapa como `Activo` (en la etapa 5 queda `Completado`). Un proyecto `Sin Iniciar` pasa a `Activo` en cuanto quien lo gestiona saca una de sus tareas de `Pendiente`. Los cambios manuales de ciclo no disparan este avance (así se puede regresar a una etapa ya terminada).
    - `Completado` fija `fecha_real_cierre` (la enviada o, por defecto, hoy). `Completado` y `Cancelado` son definitivos: tampoco admiten cambios en sus tareas.
    - Las etapas anteriores a la actual quedan `Completado`; la actual toma el estatus del proyecto; las posteriores, `Sin Iniciar`.
 
    Etapa y estatus **no** se editan con `PATCH /proyectos/{id}`; solo con `PATCH /proyectos/{id}/estado` (o solos, por las tareas).
 2. **Líder activo.** `lider_id` debe ser un usuario existente y `activo = true`.
-3. **Solicitud única.** Una solicitud de demanda solo puede originar un proyecto; al crearlo, la solicitud pasa a `En Ejecución`.
+3. **Solicitud obligatoria y única.** Todo proyecto nace de aprobar una solicitud, que solo puede originar uno; al crearlo, la solicitud pasa a `En Ejecución`.
 4. **Empresas impactadas.** No se pueden repetir empresas en un mismo proyecto; todas deben existir.
 5. **Etapas.** Son siempre las cinco macro-etapas (orden 1–5); no se crean ni se borran. Solo se planifican horas y fechas.
 6. **Asignaciones.** La etapa debe pertenecer al proyecto, el usuario debe estar activo, el proyecto no puede estar `Completado` ni `Cancelado`, y un usuario no puede asignarse dos veces a la misma etapa.
@@ -306,6 +306,8 @@ Modelo: planificable = capacidad × `porcentaje_proyectos`; disponibles de la se
 ```
 
 #### `POST /proyectos` → `201` (devuelve `ProyectoDetalle`)
+Aprueba una solicitud: `id_solicitud` es **obligatorio** (`422` sin ella o si está `Rechazado`; `409` si ya originó un proyecto). Permiso: cualquier `Gerente` o el `Administrador` (`403`), también en otro departamento. No hay creación directa.
+
 | Campo | Tipo | Obligatorio | Notas |
 | :--- | :--- | :---: | :--- |
 | `nombre_proyecto` | string | sí | 1–200 |
@@ -376,6 +378,9 @@ Arreglo de `EtapaRead` ordenado por `orden_secuencia`.
 | `porcentaje_utilizacion` | decimal | 0–100 (lo informa el cliente; el backend no lo calcula) |
 
 Permiso: líder del proyecto, Gerentes o Director (`403`). El frontend avisa si la asignación sobreasigna a la persona (no se bloquea). Errores: `404` proyecto o etapa (de otro proyecto); `409` usuario ya asignado a esa etapa; `422` usuario inactivo o proyecto `Completado`/`Cancelado`.
+
+#### `GET /proyectos/{id_proyecto}/asignaciones/candidatos/{id_usuario}/proyectos` → `200`
+Proyectos abiertos (ni `Completado` ni `Cancelado`) en los que participa la persona, de **cualquier departamento**, con el formato de `GET /usuarios/{id}/asignaciones`. Es la única lectura que no acota la visibilidad: solo la puede usar quien puede asignar en ese proyecto (`403`). `404` si no existe el proyecto o la persona.
 
 #### `GET /proyectos/{id_proyecto}/asignaciones` → `200`
 Arreglo de `AsignacionRead`.
@@ -456,7 +461,7 @@ Query opcional: `id_etapa`, `id_usuario`, `estado`. Ordenadas por fecha límite.
 Tareas de una persona en todos sus proyectos. Sin `id_usuario`, las de quien consulta (vacío si la sesión no está ligada a una persona del Equipo). Ver las de otra persona: solo Gerentes y Director (`403`). Query opcional: `estado`.
 
 #### `PATCH /tareas/{id_tarea}` → `200`
-Cuerpo parcial con los campos de alta. La **persona asignada** solo puede cambiar `estado` (mover la tarjeta en el kanban); el líder, Gerentes y Director pueden cambiar todo. `dependencias` reemplaza la lista completa (solo quien gestiona). **Regla de dependencias:** la tarea solo puede pasar a `En progreso`, `En revisión` o `Finalizado` si todas sus dependencias están `Finalizado` (`422` que lista las pendientes); `bloqueada: true` indica que aún no puede. Agregar una dependencia a una tarea ya iniciada no la regresa a `Pendiente`. Pasar a `Finalizado` registra `fecha_finalizacion` y recalcula el avance (regla 1), lo que puede hacer avanzar la etapa o completar el proyecto. Errores: `403`; `404`; `422` como en el alta.
+Cuerpo parcial con los campos de alta. La **persona asignada** solo puede cambiar `estado` (mover la tarjeta en el kanban), y no puede sacar la tarea de `Pendiente` mientras el proyecto siga `Sin Iniciar` (`422`); el líder, Gerentes y Director pueden cambiar todo. `dependencias` reemplaza la lista completa (solo quien gestiona). **Regla de dependencias:** la tarea solo puede pasar a `En progreso`, `En revisión` o `Finalizado` si todas sus dependencias están `Finalizado` (`422` que lista las pendientes); `bloqueada: true` indica que aún no puede. Agregar una dependencia a una tarea ya iniciada no la regresa a `Pendiente`. Pasar a `Finalizado` registra `fecha_finalizacion` y recalcula el avance (regla 1), lo que puede hacer avanzar la etapa o completar el proyecto. Errores: `403`; `404`; `422` como en el alta.
 
 #### `DELETE /tareas/{id_tarea}` → `204`
 Solo líder, Gerentes o Director. Recalcula el avance y elimina sus dependencias (las tareas que la esperaban quedan libres).
@@ -472,7 +477,8 @@ Cada alta, edición, movimiento y baja de una tarea queda en la bitácora (`enti
 
 **Notificaciones** (cada mención es una):
 - `GET /notificaciones?solo_no_leidas=&limit=` → `{ no_leidas, items: [{ id_mencion, leida, fecha, autor_nombre, texto, id_tarea, titulo_tarea, id_proyecto, nombre_proyecto }] }` de quien consulta (vacío si la sesión no está ligada a una persona).
-- `POST /notificaciones/{id_mencion}/leer` → `204` (solo las propias; `404` si no). `POST /notificaciones/leer-todas` → `204`.
+- `POST /notificaciones/{id_mencion}/leer` y `POST /notificaciones/solicitudes/{id_aviso}/leer` → `204` (solo las propias; `404` si no). `POST /notificaciones/leer-todas` → `204` (menciones y avisos).
+- Al registrar una solicitud, cada `Gerente` y `Administrador` activo (también si la registró) recibe un aviso. Si es un aviso, viene `id_aviso`, `id_solicitud` y `texto` con su título (sin datos de tarea). Se marcan leídos para todos al aprobarla o rechazarla.
 
 ---
 

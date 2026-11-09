@@ -2,7 +2,7 @@ import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/cn'
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success'
 type Size = 'sm' | 'md'
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -16,7 +16,8 @@ const variants: Record<Variant, string> = {
   primary: 'bg-brand text-brand-fg hover:bg-brand-hover shadow-sm',
   secondary: 'bg-surface text-fg border border-border-strong hover:bg-surface-2',
   ghost: 'text-muted hover:bg-surface-2 hover:text-fg',
-  danger: 'bg-danger text-white hover:opacity-90 shadow-sm',
+  danger: 'bg-surface text-danger border border-danger/60 hover:bg-danger-soft hover:border-danger',
+  success: 'bg-ok text-surface hover:bg-ok/90',
 }
 const sizes: Record<Size, string> = {
   sm: 'h-8 px-3 text-[13px] gap-1.5',

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, Layers, Tag } from 'lucide-react'
+import { Check, ChevronDown, Tag, X } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
+import { clasesFiltro } from '@/components/ui/Filtros'
 import { cn } from '@/lib/cn'
 import type { DepartamentoProyecto, Etiqueta } from '@/types/api'
 
@@ -17,11 +18,22 @@ export function EtiquetaChip({ etiqueta, className }: { etiqueta: Etiqueta; clas
   )
 }
 
+/** Cada departamento tiene sus etiquetas: un conjunto puede heredar varias iguales (mismo nombre y color, p. ej.
+ * «ERP Oracle» de Procesos, Desarrollo e Infraestructura). Se muestran una vez, con sus departamentos al pasar. */
 export function EtiquetasList({ etiquetas, className }: { etiquetas: Etiqueta[]; className?: string }) {
   if (!etiquetas.length) return null
+  const unicas = new Map<string, { e: Etiqueta; deptos: string[] }>()
+  for (const e of etiquetas) {
+    const clave = `${e.nombre.trim().toLowerCase()}|${e.color.toLowerCase()}`
+    const x = unicas.get(clave)
+    if (x) x.deptos.push(e.departamento)
+    else unicas.set(clave, { e, deptos: [e.departamento] })
+  }
   return (
     <ul aria-label="Etiquetas" className={cn('flex flex-wrap gap-1', className)}>
-      {etiquetas.map((e) => <li key={e.id_etiqueta}><EtiquetaChip etiqueta={e} /></li>)}
+      {[...unicas.values()].map(({ e, deptos }) => (
+        <li key={e.id_etiqueta} title={deptos.length > 1 ? `Etiqueta de ${deptos.join(', ')}` : undefined}><EtiquetaChip etiqueta={e} /></li>
+      ))}
     </ul>
   )
 }
@@ -96,16 +108,18 @@ export const DepartamentoBadge = ({ value }: { value: DepartamentoProyecto | nul
   value ? <Badge tone="neutral">{value}</Badge> : <Badge tone="warn">Sin departamento</Badge>
 
 export const ConjuntoBadge = () => (
-  <Badge tone="info"><Layers className="size-3" aria-hidden />Conjunto</Badge>
+  <Badge tone="info">Conjunto</Badge>
 )
 
 /** Filtro de barra: botón que despliega las etiquetas con casillas (selección múltiple). */
-export function FiltroEtiquetas({ opciones, value, onChange, vacio }: {
+export function FiltroEtiquetas({ opciones, value, onChange, vacio, pildora }: {
   opciones: Etiqueta[]
   value: number[]
   onChange: (ids: number[]) => void
   /** Qué mostrar si no hay etiquetas (p. ej. dónde crearlas). */
   vacio: ReactNode
+  /** Como píldora de barra de filtros («Etiquetas: X ×»), igual que `FiltroMenu`. */
+  pildora?: boolean
 }) {
   const [abierto, setAbierto] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -126,6 +140,23 @@ export function FiltroEtiquetas({ opciones, value, onChange, vacio }: {
 
   return (
     <div ref={ref} className="relative">
+      {pildora ? (
+        <span className={cn(clasesFiltro(value.length > 0), 'p-0')}>
+          <button type="button" aria-expanded={abierto} aria-controls={panelId} onClick={() => setAbierto((a) => !a)}
+            className={cn('inline-flex h-full items-center gap-1.5 rounded-full focus:outline-none', value.length ? 'pr-1 pl-3' : 'px-3')}>
+            <Tag className="size-3.5" aria-hidden />
+            <span className={value.length ? 'text-muted' : undefined}>Etiquetas{value.length > 0 && ':'}</span>
+            {elegidas.length > 0 && <span className="max-w-40 truncate font-medium">{elegidas.length === 1 ? elegidas[0].nombre : `${elegidas.length}`}</span>}
+            {!value.length && <ChevronDown className="size-3.5" aria-hidden />}
+          </button>
+          {value.length > 0 && (
+            <button type="button" aria-label="Quitar el filtro de etiquetas" onClick={() => onChange([])}
+              className="mr-1 rounded-full p-0.5 text-muted hover:bg-brand/15 hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+              <X className="size-3.5" aria-hidden />
+            </button>
+          )}
+        </span>
+      ) : (
       <button type="button" aria-expanded={abierto} aria-controls={panelId} onClick={() => setAbierto((a) => !a)}
         className={cn('inline-flex h-9 items-center gap-2 rounded-lg border border-border-strong bg-surface pr-2.5 pl-3 text-sm text-fg',
           'focus:border-brand focus:ring-4 focus:ring-[var(--ring)] focus:outline-none', value.length > 0 && 'border-brand/50 bg-brand-soft/40')}>
@@ -133,6 +164,7 @@ export function FiltroEtiquetas({ opciones, value, onChange, vacio }: {
         {elegidas.length === 0 ? 'Todas las etiquetas' : elegidas.length === 1 ? elegidas[0].nombre : `${elegidas.length} etiquetas`}
         <ChevronDown className="size-4 text-muted" aria-hidden />
       </button>
+      )}
       {abierto && (
         <div id={panelId} role="group" aria-label="Filtrar por etiquetas"
           className="absolute left-0 z-20 mt-1 max-h-80 w-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg">

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlertOctagon, CheckCircle2, Flag, Link2 } from 'lucide-react'
 import { useBloqueos, useLineaBase, useReprogramaciones } from '@/api/hooks'
+import { usePronostico } from '@/api/control'
 import { usePermisos } from '@/auth/AuthProvider'
 import { Badge, OrigenBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -13,6 +14,7 @@ import { ESTADOS_FINALES, type Bloqueo, type Tarea } from '@/types/api'
 import { BloqueoFormModal } from './BloqueoFormModal'
 import { CerrarBloqueoModal } from './CerrarBloqueoModal'
 import { formatDesfase, formatDiasHabiles } from './tiempo'
+import { motivoProyeccion } from '@/features/tareas/fechas'
 
 /** En el detalle de una tarea de proyecto: sus bloqueos (reportar / resolver) y su plan contra lo real (desfase,
  * reprogramaciones y nueva línea base). `gestiona`: quien gestiona el proyecto. */
@@ -30,11 +32,11 @@ export function SeguimientoTarea({ tarea, gestiona }: { tarea: Tarea; gestiona: 
       <section className="rounded-lg border border-border p-3">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="text-sm font-medium">Bloqueos</h3>
+            <h3 className="text-sm font-medium">Pausas</h3>
             <p className="text-xs text-muted">
               {num(tarea.dias_bloqueada) > 0
-                ? `${formatDiasHabiles(tarea.dias_bloqueada)} (${formatNumber(tarea.horas_bloqueada, 1)} h) bloqueada en total`
-                : 'Nunca se ha bloqueado'}
+                ? `${formatDiasHabiles(tarea.dias_bloqueada)} (${formatNumber(tarea.horas_bloqueada, 1)} h) en pausa en total`
+                : 'Nunca se ha pausado'}
             </p>
           </div>
           {abierta && puede && (
@@ -55,7 +57,7 @@ export function SeguimientoTarea({ tarea, gestiona }: { tarea: Tarea; gestiona: 
                   </div>
                   {b.descripcion && <p className="mt-0.5 text-xs text-muted">{b.descripcion}</p>}
                   <p className="mt-0.5 text-xs text-muted">
-                    {formatDateTime(b.fecha_inicio_bloqueo)} → {abierto ? 'sigue abierto' : formatDateTime(b.fecha_fin_bloqueo)}
+                    {formatDateTime(b.fecha_inicio_bloqueo)} → {abierto ? 'sigue abierta' : formatDateTime(b.fecha_fin_bloqueo)}
                     {b.responsable_resolucion && ` · lo destraba ${b.responsable_resolucion}`}
                   </p>
                   {b.fecha_compromiso && abierto && (
@@ -66,7 +68,7 @@ export function SeguimientoTarea({ tarea, gestiona }: { tarea: Tarea; gestiona: 
                   {b.nota_resolucion && <p className="mt-0.5 text-xs text-ok">✓ {b.nota_resolucion}</p>}
                   {abierto && !b.automatico && puede && (
                     <Button size="sm" variant="ghost" className="mt-1 -ml-2" icon={<CheckCircle2 className="size-4" />} onClick={() => setResolviendo(b)}>
-                      Marcar como resuelto
+                      Reanudar
                     </Button>
                   )}
                   {abierto && b.automatico && <p className="mt-0.5 text-xs text-muted">Se cierra solo cuando terminen sus dependencias.</p>}
@@ -93,23 +95,41 @@ function PlanVsReal({ tarea, gestiona }: { tarea: Tarea; gestiona: boolean }) {
   const [motivo, setMotivo] = useState('')
   const desfase = tarea.desfase_dias ?? 0
   const cambiada = tarea.fecha_fin_base && tarea.fecha_fin_base !== tarea.fecha_fin
+  // Dos preguntas distintas: ¿se movió la fecha comprometida? (desfase) y ¿va a llegar a ella? (proyección).
+  const pr = usePronostico(tarea.id_proyecto ?? 0).data?.tareas.find((x) => x.id_tarea === tarea.id_tarea)
+  const abierta = tarea.estado !== 'Finalizado'
+  const tarde = pr && abierta && pr.fin_proyectado > tarea.fecha_fin
 
   return (
     <section className="rounded-lg border border-border p-3">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h3 className="text-sm font-medium">Plan vs. real</h3>
-          <p className="text-xs text-muted">Desfase en días hábiles contra la fecha límite original</p>
+          <h3 className="text-sm font-medium">Fecha límite</h3>
+          <p className="text-xs text-muted">Si se movió la fecha comprometida y cuándo terminaría</p>
         </div>
-        <Badge tone={desfase > 0 ? 'danger' : desfase < 0 ? 'ok' : 'neutral'}>{formatDesfase(desfase)}</Badge>
+        <Badge tone={desfase > 0 ? 'danger' : desfase < 0 ? 'ok' : 'neutral'}>
+          {desfase === 0 ? 'Sin cambios' : `Se movió ${formatDesfase(desfase)} hábiles`}
+        </Badge>
       </div>
-      <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+      <dl className={cn('mt-3 grid gap-2 text-sm', pr && abierta ? 'grid-cols-3' : 'grid-cols-2')}>
         <div><dt className="text-xs text-muted">Fecha límite original</dt><dd className="font-medium tabular-nums">{formatDate(tarea.fecha_fin_base)}</dd></div>
         <div>
           <dt className="text-xs text-muted">Vigente</dt>
           <dd className={cn('font-medium tabular-nums', cambiada && 'text-warn')}>{formatDate(tarea.fecha_fin)}</dd>
         </div>
+        {pr && abierta && (
+          <div>
+            <dt className="text-xs text-muted">Proyectada</dt>
+            <dd className={cn('font-medium tabular-nums', tarde && 'text-warn')}>{formatDate(pr.fin_proyectado)}</dd>
+          </div>
+        )}
       </dl>
+      {pr && abierta && (
+        <p className={cn('mt-2 rounded-md px-2 py-1.5 text-xs', tarde ? 'bg-warn-soft text-warn' : 'bg-surface-2 text-muted')}>
+          {motivoProyeccion(tarea, pr)}
+          {tarde && (pr.critica ? ' Está en la ruta crítica: su retraso mueve el fin del proyecto.' : ` Tiene ${pr.holgura} ${pr.holgura === 1 ? 'día hábil' : 'días hábiles'} de holgura antes de mover el fin del proyecto.`)}
+        </p>
+      )}
       {(reps.data?.length ?? 0) > 0 && (
         <ol className="mt-3 space-y-1.5 border-l border-border pl-3">
           {reps.data!.map((r) => (
@@ -122,7 +142,7 @@ function PlanVsReal({ tarea, gestiona }: { tarea: Tarea; gestiona: boolean }) {
                 <span className="text-muted">· {r.actor_nombre}, {formatDateTime(r.fecha)}</span>
               </p>
               {(r.motivo || r.causa_bloqueo) && (
-                <p className="text-muted">{r.motivo}{r.causa_bloqueo && <span className="text-danger"> · por bloqueo: {r.causa_bloqueo}</span>}</p>
+                <p className="text-muted">{r.motivo}{r.causa_bloqueo && <span className="text-danger"> · por pausa: {r.causa_bloqueo}</span>}</p>
               )}
             </li>
           ))}

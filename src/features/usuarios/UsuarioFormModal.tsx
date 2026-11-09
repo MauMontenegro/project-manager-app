@@ -350,7 +350,7 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
 
             <Field label="Dedicación a proyectos" error={errors.porcentaje_proyectos?.message}>
               {({ id, describedBy }) => (
-                <div className="rounded-xl border border-border bg-surface-2/40 p-4">
+                <div className="rounded-xl bg-surface-2/60 p-4">
                   <div className="flex items-center gap-4">
                     <input id={id} type="range" min={0} max={100} step={5} aria-describedby={describedBy}
                       aria-valuetext={`${dedicacion} % a proyectos`} className="h-2 flex-1 cursor-pointer accent-[var(--brand)]"
@@ -517,7 +517,7 @@ function Vista({ v, puesto, jefe, proveedor, planificable, costo, pendientes }: 
     <aside aria-label="Vista previa" className="hidden lg:block">
       <div className="sticky top-0 space-y-4">
         <p className="text-xs font-medium tracking-wide text-muted uppercase">Vista previa</p>
-        <div className="rounded-xl border border-border bg-surface-2/40 p-4">
+        <div className="rounded-xl bg-surface-2/60 p-4">
           <div className="flex items-center gap-3">
             <RecursoAvatar usuario={{ nombre: v.nombre || '?', tipo_recurso: v.tipo_recurso }} className="size-11" />
             <div className="min-w-0">
@@ -526,7 +526,7 @@ function Vista({ v, puesto, jefe, proveedor, planificable, costo, pendientes }: 
             </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-1.5">
-            <Badge tone={v.tipo_recurso === 'Interno' ? 'brand' : v.tipo_recurso === 'Externo' ? 'warn' : 'neutral'}>{v.tipo_recurso}</Badge>
+            <Badge tone={v.tipo_recurso === 'Interno' ? 'info' : v.tipo_recurso === 'Externo' ? 'warn' : 'neutral'}>{v.tipo_recurso}</Badge>
             {v.tipo_recurso !== 'Activo' && <Badge>{v.rol}</Badge>}
           </div>
           <dl className="mt-4 space-y-2 border-t border-border pt-3 text-xs">

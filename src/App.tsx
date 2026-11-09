@@ -8,6 +8,7 @@ const Dashboard = lazy(() => import('@/pages/Dashboard'))
 const Proyectos = lazy(() => import('@/pages/Proyectos'))
 const ProyectoDetalle = lazy(() => import('@/pages/ProyectoDetalle'))
 const Bloqueos = lazy(() => import('@/pages/Bloqueos'))
+const Solicitudes = lazy(() => import('@/pages/Solicitudes'))
 const Portafolio = lazy(() => import('@/pages/Portafolio'))
 const Reportes = lazy(() => import('@/pages/Reportes'))
 const EquiposTrabajo = lazy(() => import('@/pages/EquiposTrabajo'))
@@ -36,7 +37,9 @@ export default function App() {
           {/* Operación se integró a Mis tareas: los enlaces antiguos se redirigen conservando la consulta. */}
           <Route path="operacion" element={<RedirigirOperacion />} />
           <Route path="perfil" element={<MiPerfil />} />
-          <Route path="bloqueos" element={<Bloqueos />} />
+          <Route path="pausas" element={<Bloqueos />} />
+          <Route path="bloqueos" element={<Navigate to="/pausas" replace />} />
+          <Route path="solicitudes" element={<Solicitudes />} />
           <Route path="portafolio" element={<Portafolio />} />
           <Route path="reportes" element={<Reportes />} />
           <Route path="equipos-trabajo" element={<EquiposTrabajo />} />

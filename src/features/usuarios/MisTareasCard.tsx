@@ -32,7 +32,7 @@ export function MisTareasCard() {
               ))}
             </ul>
             {proximas.length === 0 ? (
-              <p className="mt-4 text-sm text-muted">{q.data.length ? 'Todas tus tareas están finalizadas. 🎉' : 'No tienes tareas asignadas.'}</p>
+              <p className="mt-4 text-sm text-muted">{q.data.length ? 'Todas tus tareas están finalizadas.' : 'No tienes tareas asignadas.'}</p>
             ) : (
               <>
                 <p className="mt-5 mb-2 text-xs font-medium tracking-wide text-muted uppercase">Próximas a vencer</p>
@@ -46,7 +46,7 @@ export function MisTareasCard() {
                           <span className="block truncate text-xs text-muted">{origenTarea(t)}</span>
                         </span>
                         {t.bloqueada && <Lock className="size-3.5 shrink-0 text-warn" aria-label="Espera dependencias" />}
-                        <span className={cn('shrink-0 text-xs tabular-nums', vencida(t) ? 'font-medium text-red-500' : 'text-muted')}>
+                        <span className={cn('shrink-0 text-xs tabular-nums', vencida(t) ? 'font-medium text-danger' : 'text-muted')}>
                           {t.fecha_fin ? `${vencida(t) ? 'Venció' : 'Vence'} ${formatDate(t.fecha_fin)}` : 'Sin fecha'}
                         </span>
                       </Link>

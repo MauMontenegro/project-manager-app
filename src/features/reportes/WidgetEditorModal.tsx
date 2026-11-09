@@ -199,7 +199,7 @@ export function WidgetEditorModal({ inicial, catalogo, filtros, onGuardar, onClo
 
         <div className="lg:sticky lg:top-0 lg:self-start">
           <p className="mb-2 text-xs font-medium tracking-wide text-muted uppercase">Vista previa</p>
-          <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
+          <div className="rounded-xl bg-surface p-5">
             <h3 className="text-sm font-semibold text-fg">{w.titulo || 'Sin título'}</h3>
             {w.descripcion && <p className="mt-0.5 text-xs text-muted">{w.descripcion}</p>}
             <div className="mt-3">

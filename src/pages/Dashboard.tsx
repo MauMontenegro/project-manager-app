@@ -1,6 +1,5 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { AlertOctagon, ArrowRight, FolderKanban, Plus } from 'lucide-react'
-import { useState } from 'react'
 import { AvisoEquipoTrabajo, useEquipoTrabajoActivo } from '@/features/equipos-trabajo/EquipoTrabajoActivo'
 import { useBloqueos, useProyectos, useProyectosTotal } from '@/api/hooks'
 import { useProyectoMap, useUsuarioMap } from '@/api/lookups'
@@ -10,8 +9,6 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { Card, CardHeader, PageHeader } from '@/components/ui/Layout'
 import { cn } from '@/lib/cn'
 import { formatDate, formatDateTime } from '@/lib/format'
-import { ProyectoFormModal } from '@/features/proyectos/ProyectoFormModal'
-import { usePermisos } from '@/auth/AuthProvider'
 import { DEPARTAMENTOS_PROYECTO, SEMAFOROS, type Semaforo } from '@/types/api'
 
 const semaforoColor: Record<Semaforo, { bar: string; text: string }> = {
@@ -24,17 +21,16 @@ function Kpi({ label, value, loading, tone, to }: {
   label: string; value?: number | string; loading: boolean; tone?: string; to?: string
 }) {
   const body = (
-    <div className="rounded-xl border border-border bg-surface p-5 shadow-sm transition-colors hover:border-border-strong">
+    <div className="rounded-xl bg-surface p-5 transition-colors hover:bg-surface-2/40">
       <p className="text-sm text-muted">{label}</p>
-      {loading ? <Skeleton className="mt-2 h-9 w-16" /> : <p className={cn('mt-1 text-3xl font-semibold tabular-nums', tone)}>{value}</p>}
+      {loading ? <Skeleton className="mt-2 h-9 w-16" /> : <p className={cn('mt-1 text-3xl font-semibold tracking-tight tabular-nums', tone)}>{value}</p>}
     </div>
   )
   return to ? <Link to={to}>{body}</Link> : body
 }
 
 export default function Dashboard() {
-  const { creaProyectos } = usePermisos()
-  const [creating, setCreating] = useState(false)
+  const navigate = useNavigate()
   // Equipo de trabajo activo (selector global): acota todo el panel.
   const equipo = useEquipoTrabajoActivo()
   const f = { id_equipo_trabajo: equipo.id ?? undefined }
@@ -62,7 +58,7 @@ export default function Dashboard() {
       <PageHeader
         title="Panel de portafolio"
         description="Resumen del estado de salud de los proyectos."
-        actions={creaProyectos && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Nuevo proyecto</Button>}
+        actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => navigate('/solicitudes?nueva=1')}>Solicitar proyecto</Button>}
       />
 
       <AvisoEquipoTrabajo que="el portafolio" />
@@ -75,7 +71,7 @@ export default function Dashboard() {
             <Kpi label="En rojo" value={rojo.data} loading={rojo.isPending} tone="text-danger" to="/proyectos?espacio=todos&semaforo=Rojo" />
             <Kpi label="Activos" value={activos.data} loading={activos.isPending} to="/proyectos?espacio=todos&estado=Activo" />
             <Kpi
-              label="Bloqueos abiertos" to="/bloqueos"
+              label="Pausas abiertas" to="/pausas"
               value={bloqueosCount >= 200 ? '200+' : bloqueosCount} loading={bloqueos.isPending}
               tone={bloqueosCount > 0 ? 'text-warn' : undefined}
             />
@@ -149,8 +145,8 @@ export default function Dashboard() {
             </Card>
 
             <Card>
-              <CardHeader title="Bloqueos abiertos" subtitle="Más recientes primero"
-                action={<Link to="/bloqueos" className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">Ver todos <ArrowRight className="size-4" /></Link>} />
+              <CardHeader title="Pausas abiertas" subtitle="Más recientes primero"
+                action={<Link to="/pausas" className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">Ver todos <ArrowRight className="size-4" /></Link>} />
               {bloqueos.isPending ? <div className="space-y-3 p-5"><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
                 : bloqueos.data?.length ? (
                   <ul className="divide-y divide-border">
@@ -169,7 +165,7 @@ export default function Dashboard() {
                       </li>
                     ))}
                   </ul>
-                ) : <EmptyState title="Sin bloqueos abiertos" description="No hay interrupciones activas." />}
+                ) : <EmptyState title="Sin pausas abiertas" description="No hay tareas en pausa." />}
             </Card>
           </div>
 
@@ -193,14 +189,13 @@ export default function Dashboard() {
                 </ul>
               ) : (
                 <EmptyState icon={<FolderKanban className="size-6" />} title="Aún no hay proyectos"
-                  description="Crea el primero para comenzar a gestionar tu portafolio."
-                  action={creaProyectos && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Nuevo proyecto</Button>} />
+                  description="Solicita el primero: al aprobarse aparecerá aquí."
+                  action={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => navigate('/solicitudes?nueva=1')}>Solicitar proyecto</Button>} />
               )}
           </Card>
         </div>
       )}
 
-      {creating && <ProyectoFormModal onClose={() => setCreating(false)} />}
     </>
   )
 }

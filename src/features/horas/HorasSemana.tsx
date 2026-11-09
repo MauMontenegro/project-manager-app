@@ -71,7 +71,7 @@ export function HorasSemana({ idUsuario }: { idUsuario?: number }) {
                       <Td className="max-w-72">
                         <span className="block truncate font-medium" title={f.titulo}>{f.titulo}</span>
                         <span className="block truncate text-xs text-muted">
-                          {f.id_proyecto ? <Link to={`/proyectos/${f.id_proyecto}?tarea=${f.id_tarea}`} className="hover:underline">{f.nombre_proyecto}</Link> : 'Tarea recurrente'}
+                          {f.id_proyecto ? <Link to={`/proyectos/${f.id_proyecto}?tarea=${f.id_tarea}`} className="hover:underline">{f.nombre_proyecto}</Link> : f.soporte ? 'Soporte' : 'Tarea recurrente'}
                           {' · '}{f.estado} · vence {formatDate(f.fecha_fin)}
                         </span>
                       </Td>

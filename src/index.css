@@ -3,27 +3,27 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #f5f6f8;
+  --bg: #f2f2f2;
   --surface: #ffffff;
-  --surface-2: #f0f2f5;
-  --border: #e2e5ea;
-  --border-strong: #cdd2da;
-  --fg: #101828;
-  --muted: #667085;
-  --brand: #2563eb;
-  --brand-hover: #1d4ed8;
-  --brand-soft: #e8f0fe;
+  --surface-2: #ebebeb;
+  --border: #e3e3e3;
+  --border-strong: #cfcfcf;
+  --fg: #0a0a0a;
+  --muted: #666666;
+  --brand: #2457e0;
+  --brand-hover: #1c46b8;
+  --brand-soft: #eef3fe;
   --brand-fg: #ffffff;
-  --ok: #15803d;
-  --ok-soft: #e3f6ea;
-  --warn: #a15c07;
-  --warn-soft: #fdf0d5;
-  --danger: #c2261b;
-  --danger-soft: #fde8e6;
-  --info: #1d4ed8;
-  --info-soft: #e8f0fe;
-  --neutral-soft: #eceff3;
-  --ring: rgb(37 99 235 / 0.35);
+  --ok: #17803f;
+  --ok-soft: #e9f7ee;
+  --warn: #995f00;
+  --warn-soft: #fdf3dd;
+  --danger: #c2322a;
+  --danger-soft: #fdeeec;
+  --info: #1d6fb8;
+  --info-soft: #edf5fc;
+  --neutral-soft: #ececec;
+  --ring: rgb(36 87 224 / 0.35);
   /* Gráficas: paleta categórica validada (orden fijo = separación para daltonismo) y trazos de apoyo. */
   --series-1: #2a78d6;
   --series-2: #eb6834;
@@ -34,32 +34,32 @@
   --series-7: #6250d6;
   --series-8: #e34948;
   --series-otros: #9aa1ab;
-  --chart-grid: #eceef1;
-  --chart-axis: #c9ced6;
+  --chart-grid: #ececec;
+  --chart-axis: #cccccc;
 }
 
 .dark {
-  --bg: #0c0f14;
-  --surface: #151a22;
-  --surface-2: #1c222c;
-  --border: #272e3a;
-  --border-strong: #38414f;
-  --fg: #eef1f6;
-  --muted: #9aa4b5;
-  --brand: #4c8dff;
-  --brand-hover: #6aa0ff;
-  --brand-soft: #172a4d;
-  --brand-fg: #0b1220;
-  --ok: #4ade80;
-  --ok-soft: #12301f;
-  --warn: #fbbf24;
-  --warn-soft: #36290c;
-  --danger: #f87171;
-  --danger-soft: #3b1715;
-  --info: #7aa7ff;
-  --info-soft: #172a4d;
-  --neutral-soft: #222936;
-  --ring: rgb(76 141 255 / 0.4);
+  --bg: #0a0a0a;
+  --surface: #141414;
+  --surface-2: #1c1c1c;
+  --border: #2a2a2a;
+  --border-strong: #3a3a3a;
+  --fg: #f2f2f2;
+  --muted: #9a9a9a;
+  --brand: #6b9bff;
+  --brand-hover: #8ab0ff;
+  --brand-soft: #16254a;
+  --brand-fg: #0a0a0a;
+  --ok: #4fd18b;
+  --ok-soft: #0f2a1b;
+  --warn: #f5b93d;
+  --warn-soft: #33250a;
+  --danger: #ff7b70;
+  --danger-soft: #3a1614;
+  --info: #5aaeff;
+  --info-soft: #0e2540;
+  --neutral-soft: #242424;
+  --ring: rgb(107 155 255 / 0.4);
   --series-1: #3987e5;
   --series-2: #d95926;
   --series-3: #199e70;
@@ -69,12 +69,12 @@
   --series-7: #9085e9;
   --series-8: #e66767;
   --series-otros: #5d6573;
-  --chart-grid: #222833;
-  --chart-axis: #38414f;
+  --chart-grid: #222222;
+  --chart-axis: #3a3a3a;
 }
 
 @theme inline {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
@@ -95,6 +95,7 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-neutral-soft: var(--neutral-soft);
+  --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 
 html {
@@ -115,6 +116,11 @@ body {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
+
+/* Superficies del navegador: también hablan la paleta. */
+::selection { background: var(--brand-soft); color: var(--fg); }
+html { caret-color: var(--brand); accent-color: var(--brand); scrollbar-color: var(--border-strong) transparent; }
+a { text-underline-offset: 3px; }
 
 @keyframes fade-in {
   from { opacity: 0; }

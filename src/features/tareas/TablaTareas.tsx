@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
-  AlertOctagon, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Loader2, Lock, Maximize2, MessageSquare, Repeat, Search, Trash2, X,
+  AlertOctagon, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Loader2, Lock, Maximize2,
+  MessageSquare, Search, Trash2, X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAsignaciones, useBloqueos, useCreateTarea, useDeleteTarea, useInvolucrados, useUpdateTarea } from '@/api/hooks'
@@ -21,7 +22,7 @@ import { ESTADOS_TAREA, fechaFinProyecto, type EstadoTarea, type ProyectoDetalle
 import { formatDesfase } from '@/features/bloqueos/tiempo'
 import { ContadorHitos } from '@/features/hitos/Hitos'
 import { dependenciasPendientes, nombreRelacionada } from './KanbanBoard'
-import { origenTarea, puntoEstado, textoPeriodo } from './fechas'
+import { origenTarea, empresaSoporte, puntoEstado, textoPeriodo } from './fechas'
 
 /** Un grupo de la tabla: una etapa (o, en un conjunto, un departamento o "General"); en Mis tareas, un periodo o un
  * proyecto. */
@@ -34,7 +35,25 @@ export interface GrupoTabla {
   /** Se pueden agregar tareas desde el grupo (solo en la tabla de un proyecto). */
   agregar?: boolean
   incluye: (t: Tarea) => boolean
+  /** Grupos por vencimiento: cuánto pesa visualmente (vencidas > hoy > esta semana > lo demás). Sin ella, el
+   * encabezado muestra el avance del grupo (etapas, proyectos). */
+  urgencia?: Urgencia
 }
+export type Urgencia = 'alta' | 'media' | 'normal' | 'baja'
+
+/** Escala de urgencia de los encabezados de grupo: la franja tiñe la fila del encabezado. */
+const URGENCIA: Record<Urgencia, { franja: string; titulo: string }> = {
+  alta: { franja: 'bg-danger-soft', titulo: 'text-[15px] font-semibold text-danger' },
+  media: { franja: 'bg-warn-soft', titulo: 'text-[15px] font-semibold text-warn' },
+  normal: { franja: 'bg-surface', titulo: 'text-[15px] font-semibold text-fg' },
+  baja: { franja: 'bg-surface', titulo: 'text-sm font-medium text-muted' },
+}
+
+/** Días naturales de hoy a `iso` (negativo si ya pasó). */
+const diasHasta = (iso: string) => Math.round((new Date(`${iso.slice(0, 10)}T00:00`).getTime() - new Date(`${todayISO()}T00:00`).getTime()) / 86_400_000)
+/** Junto a la fecha límite, qué tan cerca está: "hace 2 días", "hoy", "mañana", "en 3 días" (solo la próxima semana). */
+const cercania = (dias: number) =>
+  dias < 0 ? `hace ${-dias} ${dias === -1 ? 'día' : 'días'}` : dias === 0 ? 'hoy' : dias === 1 ? 'mañana' : dias <= 7 ? `en ${dias} días` : null
 
 /** Estado como etiqueta suave: lo pendiente (lo más común) pesa poco y destaca lo que está en marcha o por revisar. */
 const PILL_ESTADO: Record<EstadoTarea, string> = {
@@ -86,7 +105,7 @@ const leerPlegados = (clave: string, iniciales: string[] = []) => {
  * la persona asignada, el estado y las horas reales de las suyas. En Mis tareas (sin `proyecto`) cada fila muestra
  * de dónde viene y se pueden cambiar varios estados a la vez.
  */
-export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiqueta, clave, proyecto, plegadosIniciales }: {
+export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiqueta, clave, proyecto, plegadosIniciales, sinBuscador }: {
   tareas: Tarea[]
   grupos: GrupoTabla[]
   /** Título, fechas y horas (y, en un proyecto, responsable y etapa). */
@@ -102,6 +121,8 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
   proyecto?: { p: ProyectoDetalle; gestiona: boolean; cerrado: boolean }
   /** Grupos plegados la primera vez (luego se recuerda lo que elija la persona). */
   plegadosIniciales?: string[]
+  /** La página ya tiene su propio buscador (p. ej. «Mis tareas»): no se repite. */
+  sinBuscador?: boolean
 }) {
   const p = proyecto?.p
   // "Reales" solo aporta cuando hay tareas finalizadas: sin ellas, la columna sería puro espacio vacío.
@@ -130,7 +151,6 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
   const [foco, setFoco] = useState<{ r: number; c: number }>({ r: 0, c: 1 })
   const tablaRef = useRef<HTMLTableElement>(null)
 
-  const pInicio = p?.fecha_inicio ?? null
   const pFin = p ? fechaFinProyecto(p) : null
   const esYo = (id: number) => sesion?.id_usuario === id
   // En un proyecto se selecciona para editar en bloque; en Mis tareas, para cambiar estados.
@@ -174,7 +194,7 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
       return
     }
     // Retrasar la fecha límite de una tarea de proyecto deja rastro: se pide el motivo antes de guardar.
-    if (campo === 'fecha_fin' && valor > t.fecha_fin && t.id_recurrente == null) { setRetraso({ t, fecha: valor }); return }
+    if (campo === 'fecha_fin' && valor > t.fecha_fin && t.id_proyecto != null) { setRetraso({ t, fecha: valor }); return }
     guardar(t, { [campo]: valor }, { [campo]: valor })
   }
   const cambiarHoras = (t: Tarea, campo: 'horas_asignadas' | 'horas_reales', texto: string) => {
@@ -286,7 +306,6 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
       return false
     }
     let dia = todayISO()
-    if (pInicio && dia < pInicio) dia = pInicio
     if (pFin && dia > pFin) dia = pFin
     try {
       const t = await create.mutateAsync({
@@ -308,12 +327,12 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
     <div className={cn('space-y-3', seleccion.size > 0 && 'pb-20')}>
       {/* Barra de herramientas */}
       <div className="flex flex-wrap items-center gap-2">
-        <label className="relative">
+        {!sinBuscador && <label className="relative">
           <span className="sr-only">{p ? 'Buscar tarea o persona' : 'Buscar tarea o proyecto'}</span>
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <input type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder={p ? 'Buscar tarea o persona' : 'Buscar tarea o proyecto'}
             className="h-8 w-56 rounded-lg border border-border bg-surface pr-2 pl-8 text-sm focus:border-brand focus:ring-4 focus:ring-[var(--ring)] focus:outline-none" />
-        </label>
+        </label>}
         {p && <Interruptor activo={soloMias} onClick={() => setSoloMias((v) => !v)}>Solo mis tareas</Interruptor>}
         <Interruptor activo={ocultarFinalizadas} onClick={() => setOcultarFinalizadas((v) => !v)}>Ocultar finalizadas</Interruptor>
         {orden && (
@@ -326,7 +345,7 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
         </p>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+      <div className="overflow-x-auto rounded-xl bg-surface">
         <table ref={tablaRef} role="grid" aria-label={etiqueta} onKeyDown={onKeyDown}
           className="w-full min-w-[60rem] border-separate border-spacing-0 text-sm">
           <thead className="sticky top-0 z-20">
@@ -357,7 +376,8 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
               <tbody key={g.clave}>
                 {/* Encabezado del grupo: nombre y, de un vistazo, cuánto falta y qué está vencido */}
                 <tr className="group/grupo">
-                  <td className="sticky left-0 z-10 w-10 min-w-10 border-b border-border bg-surface px-0 pt-6 pb-2 align-bottom">
+                  <td className={cn('sticky left-0 z-10 w-10 min-w-10 border-b border-border px-0 align-bottom',
+                    g.urgencia ? URGENCIA[g.urgencia].franja : 'bg-surface', g.urgencia && g.urgencia !== 'normal' && g.urgencia !== 'baja' ? 'pt-2.5 pb-2.5' : 'pt-6 pb-2')}>
                     {idsEditables.length > 0 && (
                       <div className="flex w-10 justify-center">
                         <input type="checkbox" aria-label={`Seleccionar las tareas de ${g.titulo}`}
@@ -368,16 +388,18 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
                       </div>
                     )}
                   </td>
-                  <td colSpan={columnas.length} className="border-b border-border bg-surface px-3 pt-6 pb-2">
+                  <td colSpan={columnas.length} className={cn('border-b border-border px-3',
+                    g.urgencia ? URGENCIA[g.urgencia].franja : 'bg-surface', g.urgencia && g.urgencia !== 'normal' && g.urgencia !== 'baja' ? 'pt-2.5 pb-2.5' : 'pt-6 pb-2')}>
                     <EncabezadoGrupo g={g} filas={filas} plegado={plegado} onAlternar={() => alternarPlegado(g.clave)} />
                   </td>
                 </tr>
 
                 {!plegado && filas.map((t, i) => (
                   <FilaTarea key={t.id_tarea} t={t} r={inicio + i} color={g.color} celda={celda}
+                    ultima={i === filas.length - 1 && !(g.agregar && proyecto?.gestiona && !proyecto.cerrado)}
                     editaTodo={editaTodo(t)} mueve={mueve(t)} seleccionable={seleccionable(t)} conResponsable={!!p} conReales={conReales} casillasVisibles={seleccion.size > 0}
                     seleccionada={seleccion.has(t.id_tarea)} onSeleccionar={(v) => alternarSeleccion([t.id_tarea], v)}
-                    guardando={!!enVuelo[t.id_tarea]} resaltada={resaltada === t.id_tarea} personas={personas} pInicio={pInicio} pFin={pFin}
+                    guardando={!!enVuelo[t.id_tarea]} resaltada={resaltada === t.id_tarea} personas={personas} pFin={pFin}
                     onAbrir={() => onAbrir(t)} onTitulo={(v) => v.trim() && v.trim() !== t.titulo && guardar(t, { titulo: v.trim() }, { titulo: v.trim() })}
                     onResponsable={(id) => id !== t.id_usuario && guardar(t, { id_usuario: id }, { id_usuario: id, nombre_usuario: usuarios.get(id)?.nombre ?? t.nombre_usuario })}
                     onEstado={(e) => cambiarEstado(t, e)} onFecha={(campo, v) => cambiarFecha(t, campo, v)} onHoras={(campo, v) => cambiarHoras(t, campo, v)} />
@@ -449,17 +471,19 @@ function Interruptor({ activo, onClick, children }: { activo: boolean; onClick: 
 type Celda = (r: number, c: number) => { 'data-r': number; 'data-c': number; tabIndex: number; onFocus: () => void }
 
 function FilaTarea({
-  t, r, color, celda, editaTodo, mueve, seleccionable, conResponsable, conReales, casillasVisibles, seleccionada, onSeleccionar, guardando, resaltada, personas, pInicio, pFin,
+  t, r, color, celda, editaTodo, mueve, seleccionable, ultima, conResponsable, conReales, casillasVisibles, seleccionada, onSeleccionar, guardando, resaltada, personas, pFin,
   onAbrir, onTitulo, onResponsable, onEstado, onFecha, onHoras,
 }: {
   t: Tarea; r: number; color: string; celda: Celda; editaTodo: boolean; mueve: boolean; seleccionable: boolean
+  /** Última del grupo: su línea guía termina en esquina. */
+  ultima: boolean
   /** En un proyecto: columna de responsable; si no, de dónde viene la tarea. */
   conResponsable: boolean; seleccionada: boolean
   /** Hay alguna seleccionada: las casillas se ven siempre (si no, al pasar el cursor). */
   casillasVisibles: boolean
   conReales: boolean
   onSeleccionar: (v: boolean) => void; guardando: boolean; resaltada: boolean; personas: { id: number; nombre: string }[]
-  pInicio: string | null; pFin: string | null
+  pFin: string | null
   onAbrir: () => void; onTitulo: (v: string) => void; onResponsable: (id: number) => void; onEstado: (e: EstadoTarea) => void
   onFecha: (campo: 'fecha_inicio' | 'fecha_fin', v: string) => void; onHoras: (campo: 'horas_asignadas' | 'horas_reales', v: string) => void
 }) {
@@ -492,15 +516,16 @@ function FilaTarea({
 
       {/* Tarea */}
       <td className={cn('sticky left-10 z-10 border-b border-border/60 p-0 transition-colors', fondo)}>
-        <div className="flex h-11 items-center gap-1 pr-1">
+        <GuiaGrupo ultima={ultima} />
+        <div className="flex h-11 items-center gap-1 pr-1 pl-8">
           <div className="min-w-0 flex-1">
             <CeldaTexto r={r} c={1} celda={celda} editable={editaTodo} valor={t.titulo} etiqueta="Título" maxLength={200}
               onGuardar={onTitulo} onActivarSoloLectura={onAbrir}
-              mostrar={<span className={cn('block truncate font-medium', finalizada && 'text-muted line-through')}>{t.titulo}</span>} />
+              mostrar={<span className={cn('block truncate font-medium', finalizada && 'text-muted')}>{t.titulo}</span>} />
           </div>
           {reportado && (
-            <span title={`Bloqueada: ${reportado.causa_raiz}${reportado.descripcion ? ` · ${reportado.descripcion}` : ''}`} className="shrink-0 text-danger">
-              <AlertOctagon className="size-4" aria-label="Bloqueada" />
+            <span title={`En pausa: ${reportado.causa_raiz}${reportado.descripcion ? ` · ${reportado.descripcion}` : ''}`} className="shrink-0 text-danger">
+              <AlertOctagon className="size-4" aria-label="En pausa" />
             </span>
           )}
           {espera.length > 0 && !finalizada && (
@@ -550,7 +575,7 @@ function FilaTarea({
       {/* Fechas */}
       <td className="border-b border-border/60 p-0">
         <CeldaTexto r={r} c={4} celda={celda} editable={editaTodo} tipo="date" valor={t.fecha_inicio} etiqueta="Inicio"
-          min={pInicio ?? undefined} max={t.fecha_fin} onGuardar={(v) => onFecha('fecha_inicio', v)}
+          max={t.fecha_fin} onGuardar={(v) => onFecha('fecha_inicio', v)}
           mostrar={<span className="text-[13px] whitespace-nowrap text-muted tabular-nums">{fechaCorta(t.fecha_inicio)}</span>} />
       </td>
       <td className="border-b border-border/60 p-0">
@@ -559,7 +584,11 @@ function FilaTarea({
           mostrar={
             <span className="flex items-center gap-1.5 whitespace-nowrap tabular-nums" title={t.fecha_fin_base && t.fecha_fin_base !== t.fecha_fin ? `Plan original: ${formatDate(t.fecha_fin_base)}` : undefined}>
               <span className={cn(vencida && 'font-medium text-danger')}>{fechaCorta(t.fecha_fin)}</span>
-              {vencida && <span className="rounded bg-danger-soft px-1 text-[11px] font-medium text-danger">Vencida</span>}
+              {!finalizada && t.fecha_fin && cercania(diasHasta(t.fecha_fin)) && (
+                <span className={cn('text-xs', vencida ? 'font-medium text-danger' : diasHasta(t.fecha_fin) <= 1 ? 'font-medium text-warn' : 'text-muted')}>
+                  {cercania(diasHasta(t.fecha_fin))}
+                </span>
+              )}
               {!vencida && (t.desfase_dias ?? 0) > 0 && <span className="rounded bg-danger-soft px-1 text-[11px] font-medium text-danger">{formatDesfase(t.desfase_dias)}</span>}
             </span>
           } />
@@ -586,12 +615,21 @@ function FilaTarea({
   )
 }
 
-/** De dónde viene la tarea: su proyecto y etapa (enlace) o, si es recurrente, su frecuencia y periodo. */
+/** De dónde viene la tarea: su proyecto y etapa (enlace), si es recurrente su frecuencia y periodo, o si es soporte quién
+ * lo pidió. */
 function CeldaOrigen({ t, r, c, celda }: { t: Tarea; r: number; c: number; celda: Celda }) {
+  if (t.soporte) {
+    return (
+      <div {...celda(r, c)} role="gridcell" title={origenTarea(t)} className="flex h-11 items-center gap-2 px-3 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset focus-visible:outline-none">
+        <span className="shrink-0 rounded bg-warn-soft px-1.5 py-px text-xs font-medium text-warn">Soporte</span>
+        <span className="truncate text-xs text-muted">{empresaSoporte(t) ?? 'Sin empresa'}</span>
+      </div>
+    )
+  }
   if (t.id_proyecto == null) {
     return (
       <div {...celda(r, c)} role="gridcell" className="flex h-11 items-center gap-2 px-3 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset focus-visible:outline-none">
-        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-info-soft px-1.5 py-px text-xs font-medium text-info"><Repeat className="size-3" aria-hidden />{t.frecuencia}</span>
+        <span className="shrink-0 rounded bg-info-soft px-1.5 py-px text-xs font-medium text-info">{t.frecuencia}</span>
         <span className="truncate text-xs text-muted">{textoPeriodo(t)}</span>
       </div>
     )
@@ -695,32 +733,56 @@ function CeldaMenu<T>({ r, c, celda, editable, etiqueta, opciones, actual, onEle
 }
 
 /** Nombre del grupo (pliega/despliega) con su avance y, solo si las hay, las vencidas: lo que pide atención. */
+/** Líneas guía de una tarea: bajan desde la flecha del encabezado de su grupo (centrada a 20 px del borde de la celda)
+ * y doblan hacia el título; en la última, la guía termina en esquina. Mismo trazo que los subproyectos en Proyectos. */
+function GuiaGrupo({ ultima }: { ultima: boolean }) {
+  return (
+    <span aria-hidden>
+      {!ultima && <span className="absolute inset-y-0 left-[19.5px] w-px bg-border-strong/75" />}
+      <span className="absolute top-0 left-[19.5px] h-1/2 w-3 rounded-bl-md border-b border-l border-border-strong/75" />
+    </span>
+  )
+}
+
 function EncabezadoGrupo({ g, filas, plegado, onAlternar }: { g: GrupoTabla; filas: Tarea[]; plegado: boolean; onAlternar: () => void }) {
   const finalizadas = filas.filter((t) => t.estado === 'Finalizado').length
-  const vencidas = filas.filter((t) => t.estado !== 'Finalizado' && t.fecha_fin < todayISO()).length
+  const abiertas = filas.filter((t) => t.estado !== 'Finalizado')
+  const vencidas = abiertas.filter((t) => t.fecha_fin < todayISO())
   const bloqueadas = filas.filter((t) => t.bloqueo_abierto && !t.bloqueo_abierto.automatico).length
   const horas = filas.reduce((s, t) => s + num(t.horas_asignadas), 0)
   const pct = filas.length ? Math.round((finalizadas / filas.length) * 100) : 0
+  const u = g.urgencia ? URGENCIA[g.urgencia] : null
+  // En las vencidas, lo que más importa: cuánto lleva la más atrasada.
+  const masAntigua = vencidas.length ? -Math.min(...vencidas.map((t) => diasHasta(t.fecha_fin))) : 0
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       <button type="button" onClick={onAlternar} aria-expanded={!plegado}
         className="inline-flex items-center gap-2 rounded-md text-left focus-visible:ring-4 focus-visible:ring-[var(--ring)] focus-visible:outline-none">
         {plegado ? <ChevronRight className="size-4 text-muted" aria-hidden /> : <ChevronDown className="size-4 text-muted" aria-hidden />}
-        <span className="size-2.5 rounded-full" style={{ background: g.color }} aria-hidden />
-        <span className="text-[15px] font-semibold text-fg">{g.titulo}</span>
-        <span className="rounded-full bg-surface-2 px-2 py-px text-xs text-muted tabular-nums">{filas.length}</span>
+        {!u && <span className="size-2.5 rounded-full" style={{ background: g.color }} aria-hidden />}
+        <span className={u ? u.titulo : 'text-[15px] font-semibold text-fg'}>{g.titulo}</span>
+        <span className={cn('rounded-full px-2 py-px text-xs tabular-nums',
+          g.urgencia === 'alta' ? 'bg-danger font-semibold text-surface' : g.urgencia === 'media' ? 'bg-warn font-semibold text-surface' : 'bg-surface-2 text-muted')}>
+          {filas.length}
+        </span>
       </button>
       {filas.length > 0 && (
-        <span className="flex items-center gap-3 text-xs text-muted">
-          <span className="flex items-center gap-2" title={`${finalizadas} de ${filas.length} finalizadas`}>
-            <span className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-              <span className="block h-full rounded-full bg-ok" style={{ width: `${pct}%` }} />
+        <span className={cn('flex items-center gap-3 text-xs', g.urgencia === 'alta' ? 'text-danger' : g.urgencia === 'media' ? 'text-warn' : 'text-muted')}>
+          {/* El avance solo aporta en grupos de trabajo (etapas, proyectos); por vencimiento ya se sabe qué está abierto. */}
+          {!u && (
+            <span className="flex items-center gap-2" title={`${finalizadas} de ${filas.length} finalizadas`}>
+              <span className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+                <span className="block h-full rounded-full bg-ok" style={{ width: `${pct}%` }} />
+              </span>
+              <span className="tabular-nums">{finalizadas}/{filas.length} finalizadas</span>
             </span>
-            <span className="tabular-nums">{finalizadas}/{filas.length} finalizadas</span>
-          </span>
-          {horas > 0 && <span className="tabular-nums">{formatHours(horas)}</span>}
-          {vencidas > 0 && <span className="font-medium text-danger">{vencidas} {vencidas === 1 ? 'vencida' : 'vencidas'}</span>}
-          {bloqueadas > 0 && <span className="font-medium text-danger">{bloqueadas} {bloqueadas === 1 ? 'bloqueada' : 'bloqueadas'}</span>}
+          )}
+          {horas > 0 && <span className="tabular-nums">{formatHours(horas)}{u && g.clave !== 'finalizadas' ? ' por hacer' : ''}</span>}
+          {g.urgencia === 'alta' && masAntigua > 0 && (
+            <span className="font-medium">La más atrasada venció hace {masAntigua} {masAntigua === 1 ? 'día' : 'días'}</span>
+          )}
+          {!u && vencidas.length > 0 && <span className="font-medium text-danger">{vencidas.length} {vencidas.length === 1 ? 'vencida' : 'vencidas'}</span>}
+          {bloqueadas > 0 && <span className="font-medium text-danger">{bloqueadas} en pausa</span>}
         </span>
       )}
     </div>
@@ -749,7 +811,8 @@ function FilaNueva({ titulo, responsable, onCrear, autoFocus }: {
         </div>
       </td>
       <td colSpan={99} className="border-b border-border/60 bg-surface p-0">
-        <div className="sticky left-10 flex h-10 max-w-[100vw] items-center gap-3 pr-3">
+        <div className="sticky left-10 flex h-10 max-w-[100vw] items-center gap-3 pr-3 pl-8">
+          <GuiaGrupo ultima />
           <input value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={200} autoFocus={autoFocus}
             onFocus={() => setActivo(true)} onBlur={() => setActivo(false)}
             onKeyDown={(e) => {
@@ -864,7 +927,7 @@ function MotivoRetrasoModal({ t, fecha, onClose, onConfirmar }: {
           onChange={(e) => setMotivo(e.target.value)} error={intentado && !motivo.trim() ? 'Indica por qué se retrasa' : undefined}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) confirmar() }} />
         {bloqueos.length > 0 && (
-          <SelectField label="¿Lo causó un bloqueo?" hint="Así el desfase se atribuye a esa causa y origen." value={bloqueo} onChange={(e) => setBloqueo(e.target.value)}>
+          <SelectField label="¿Lo causó una pausa?" hint="Así el desfase se atribuye a esa causa y origen." value={bloqueo} onChange={(e) => setBloqueo(e.target.value)}>
             <option value="">No</option>
             {bloqueos.map((b) => (
               <option key={b.id_bloqueo} value={b.id_bloqueo}>

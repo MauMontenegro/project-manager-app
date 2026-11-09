@@ -3,7 +3,7 @@ import { BANDAS, bandaSemana, formatUtilizacion } from '@/lib/capacidad'
 import { formatHours, num } from '@/lib/format'
 import type { SemanaCapacidad } from '@/types/api'
 
-const barColor = { brand: 'bg-brand', ok: 'bg-ok', warn: 'bg-warn', danger: 'bg-danger', neutral: 'bg-muted/40' }
+const barColor = { info: 'bg-info', ok: 'bg-ok', warn: 'bg-warn', danger: 'bg-danger', neutral: 'bg-muted/40' }
 
 /** Barra compacta de carga de una semana: % + barra (topa en 100, se marca el exceso). */
 export function UtilizacionBar({ semana, className }: { semana?: SemanaCapacidad; className?: string }) {
