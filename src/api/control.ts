@@ -271,10 +271,11 @@ export function useGuardarSolicitud() {
   })
 }
 
-export function useEliminarSolicitud() {
+/** Solo quien la registró y mientras nadie la ha tomado: queda como «Retirada». */
+export function useRetirarSolicitud() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id_solicitud: number) => http.delete<void>(`/demanda/${id_solicitud}`),
+    mutationFn: (id_solicitud: number) => http.post<Solicitud>(`/demanda/${id_solicitud}/retirar`),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['demanda'] }); qc.invalidateQueries({ queryKey: ['portafolio'] }) },
   })
 }

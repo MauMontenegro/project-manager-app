@@ -1,19 +1,17 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { FolderPlus, Inbox, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useCapacidadPortafolio, useDemanda, useEliminarSolicitud } from '@/api/control'
+import { FolderPlus, Inbox, Pencil, Plus } from 'lucide-react'
+import { useCapacidadPortafolio, useDemanda } from '@/api/control'
 import { useEmpresaMap, useUsuarioMap } from '@/api/lookups'
 import { usePermisos } from '@/auth/AuthProvider'
 import { Badge } from '@/components/ui/Badge'
 import { Button, IconButton } from '@/components/ui/Button'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { SelectField } from '@/components/ui/Field'
 import { Card, CardHeader, PageHeader, Table, Td, Th } from '@/components/ui/Layout'
-import { useToast } from '@/components/ui/Toast'
 import { etiquetaMes, serie } from '@/features/control/comun'
 import { ProyectoFormModal } from '@/features/proyectos/ProyectoFormModal'
-import { CRITERIOS, SolicitudModal, tonoEstado } from '@/features/solicitudes/SolicitudModal'
+import { CRITERIOS, RESUELTAS, SolicitudModal, tonoEstado } from '@/features/solicitudes/SolicitudModal'
 import { Columnas, Leyenda } from '@/features/reportes/graficas'
 import { cn } from '@/lib/cn'
 import { formatDate, formatHours, formatNumber, num } from '@/lib/format'
@@ -25,14 +23,11 @@ export default function Portafolio() {
   const q = useDemanda()
   const { map: empresas } = useEmpresaMap()
   const { map: usuarios } = useUsuarioMap()
-  const eliminar = useEliminarSolicitud()
   const navigate = useNavigate()
-  const toast = useToast()
   const [editando, setEditando] = useState<Solicitud | 'nueva' | null>(null)
   const [convirtiendo, setConvirtiendo] = useState<Solicitud | null>(null)
-  const [borrando, setBorrando] = useState<Solicitud | null>(null)
   const [verCerradas, setVerCerradas] = useState(false)
-  const lista = (q.data ?? []).filter((s) => verCerradas || !['En Ejecución', 'Rechazado'].includes(s.estado_demanda))
+  const lista = (q.data ?? []).filter((s) => verCerradas || !RESUELTAS.includes(s.estado_demanda))
 
   return (
     <>
@@ -42,7 +37,7 @@ export default function Portafolio() {
         {gestionaEquipo && <CapacidadCard />}
         <Card>
           <CardHeader title="Demanda" subtitle={`Puntaje = ${CRITERIOS.map((c) => `${c.peso} % ${c.etiqueta.toLowerCase()}`).join(' + ')} (cada criterio de 1 a 5).`}
-            action={<label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={verCerradas} onChange={(e) => setVerCerradas(e.target.checked)} />Ver en ejecución y rechazadas</label>} />
+            action={<label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={verCerradas} onChange={(e) => setVerCerradas(e.target.checked)} />Ver aprobadas, rechazadas y retiradas</label>} />
           {q.isPending ? <div className="p-5"><Skeleton className="h-32" /></div> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
             : lista.length === 0 ? <EmptyState icon={<Inbox className="size-6" />} title="Sin solicitudes" description="Registra las necesidades de las áreas para priorizarlas contra la capacidad." /> : (
               <Table>
@@ -70,10 +65,10 @@ export default function Portafolio() {
                       <Td className="text-right whitespace-nowrap">
                         {s.id_proyecto ? <Link to={`/proyectos/${s.id_proyecto}`} className="text-sm text-brand hover:underline">Ver proyecto</Link> : <>
                           {gestionaEquipo && ['Priorizado', 'Planeado', 'Esperando Capacidad'].includes(s.estado_demanda) && (
-                            <IconButton label="Crear proyecto" onClick={() => setConvirtiendo(s)}><FolderPlus className="size-4" /></IconButton>
+                            <IconButton label={s.faltantes_analisis.length ? `Para crear el proyecto falta: ${s.faltantes_analisis.join(', ')}` : 'Crear proyecto'}
+                              disabled={s.faltantes_analisis.length > 0} onClick={() => setConvirtiendo(s)}><FolderPlus className="size-4" /></IconButton>
                           )}
-                          <IconButton label="Editar" onClick={() => setEditando(s)}><Pencil className="size-4" /></IconButton>
-                          <IconButton label="Eliminar" onClick={() => setBorrando(s)}><Trash2 className="size-4" /></IconButton>
+                          {s.estado_demanda !== 'Retirada' && <IconButton label={s.estado_demanda === 'Rechazado' ? 'Ver o reabrir' : 'Analizar'} onClick={() => setEditando(s)}><Pencil className="size-4" /></IconButton>}
                         </>}
                       </Td>
                     </tr>
@@ -85,11 +80,6 @@ export default function Portafolio() {
       </div>
       {editando && <SolicitudModal analisis solicitud={editando === 'nueva' ? undefined : editando} onClose={() => setEditando(null)} />}
       {convirtiendo && <ProyectoFormModal solicitud={convirtiendo} onClose={() => setConvirtiendo(null)} onSaved={(p) => navigate(`/proyectos/${p.id_proyecto}`)} />}
-      <ConfirmDialog open={!!borrando} title="Eliminar solicitud" danger confirmLabel="Eliminar" loading={eliminar.isPending} error={eliminar.error}
-        onClose={() => setBorrando(null)}
-        onConfirm={() => borrando && eliminar.mutate(borrando.id_solicitud, { onSuccess: () => { toast.success('Solicitud eliminada'); setBorrando(null) } })}>
-        <p>Se eliminará «{borrando?.titulo}». Si no procede, mejor márcala como Rechazada.</p>
-      </ConfirmDialog>
     </>
   )
 }

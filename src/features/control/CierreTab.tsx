@@ -169,7 +169,7 @@ function BeneficiosCard({ p }: { p: ProyectoDetalle }) {
 function ChecklistCard({ p }: { p: ProyectoDetalle }) {
   const q = useCierre(p.id_proyecto)
   const { sesion } = useAuth()
-  const { gestionaProyecto, esAdmin } = usePermisos()
+  const { gestionaProyecto, alcanceTotal } = usePermisos()
   const aceptar = useAceptarCierre(p.id_proyecto)
   const toast = useToast()
   const [comentario, setComentario] = useState('')
@@ -178,7 +178,7 @@ function ChecklistCard({ p }: { p: ProyectoDetalle }) {
   if (q.isError) return <Card><ErrorState error={q.error} onRetry={() => q.refetch()} /></Card>
   const c = q.data
   const esPO = sesion?.id_usuario != null && p.product_owner_id === sesion.id_usuario
-  const puede = esPO || esAdmin || (p.product_owner_id === null && gestionaProyecto(p))
+  const puede = esPO || alcanceTotal || (p.product_owner_id === null && gestionaProyecto(p))
   const cumplidos = c.puntos.filter((x) => x.cumplido).length
   return (
     <Card>

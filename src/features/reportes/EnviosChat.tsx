@@ -27,10 +27,10 @@ function avisar(toast: ReturnType<typeof useToast>, r: ResultadoEnvio) {
 }
 
 function SinCanales() {
-  const { esAdmin } = usePermisos()
+  const { alcanceTotal } = usePermisos()
   return (
     <EmptyState icon={<MessageSquare className="size-6" />} title="Aún no hay espacios de Google Chat"
-      description={esAdmin ? 'Registra el webhook de tu espacio en la pestaña «Envíos a Google Chat».' : 'Pide al Administrador que registre el espacio de Google Chat del grupo.'} />
+      description={alcanceTotal ? 'Registra el webhook de tu espacio en la pestaña «Envíos a Google Chat».' : 'Pide al Administrador o al Director que registre el espacio de Google Chat del grupo.'} />
   )
 }
 
@@ -177,7 +177,7 @@ export function EnvioFormModal({ inicial, dashboards, onClose }: { inicial: Borr
 
 // ---------- Panel ----------
 export function PanelEnvios({ dashboards }: { dashboards: DashboardReporte[] }) {
-  const { esAdmin, esYo } = usePermisos()
+  const { alcanceTotal, esYo } = usePermisos()
   const toast = useToast()
   const envios = useEnvios()
   const canales = useCanalesChat()
@@ -213,7 +213,7 @@ export function PanelEnvios({ dashboards }: { dashboards: DashboardReporte[] }) 
                     </p>
                     <p className="mt-0.5 text-xs text-muted">
                       {x.dashboard_nombre} → {x.canal_nombre} · {x.programa}
-                      {esAdmin && !esYo(x.id_usuario) ? ` · de ${x.usuario_nombre}` : ''}
+                      {alcanceTotal && !esYo(x.id_usuario) ? ` · de ${x.usuario_nombre}` : ''}
                     </p>
                     <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                       {x.activo && x.proximo_envio && <span className="text-muted">Próximo: <span className="text-fg">{formatDateTime(x.proximo_envio)}</span></span>}
@@ -239,7 +239,7 @@ export function PanelEnvios({ dashboards }: { dashboards: DashboardReporte[] }) 
           )}
       </Card>
 
-      {esAdmin && <CanalesAdmin />}
+      {alcanceTotal && <CanalesAdmin />}
 
       {form && <EnvioFormModal inicial={form} dashboards={dashboards} onClose={() => setForm(null)} />}
       <ConfirmDialog open={!!borrar} title="Eliminar envío programado" confirmLabel="Eliminar" danger loading={eliminar.isPending} error={eliminar.error}
@@ -264,7 +264,7 @@ function CanalesAdmin() {
 
   return (
     <Card>
-      <CardHeader title="Espacios de Google Chat" subtitle="Solo el Administrador los registra; todos los Gerentes pueden enviarles reportes."
+      <CardHeader title="Espacios de Google Chat" subtitle="Solo el Administrador o el Director los registran; todos los Gerentes pueden enviarles reportes."
         action={<Button size="sm" icon={<Plus className="size-4" />} onClick={() => setNuevo(true)}>Agregar espacio</Button>} />
       {canales.isPending ? <div className="p-5"><Skeleton className="h-10" /></div> : !canales.data?.length ? (
         <p className="px-5 py-6 text-sm text-muted">Agrega el webhook del espacio del grupo para empezar a enviar reportes.</p>

@@ -47,10 +47,10 @@ const DEPTO_ICON: Record<Departamento, typeof Crown> = {
 }
 
 const ROLES_INFO: Array<{ id: Rol; desc: string }> = [
-  { id: 'Usuario', desc: 'Consulta el portafolio y trabaja sus propias tareas (de proyecto y recurrentes) y ausencias.' },
-  { id: 'Líder', desc: 'Además, crea proyectos en su departamento y gestiona los que lidera (tareas, asignaciones y ciclo).' },
+  { id: 'Usuario', desc: 'Trabaja sus tareas (de proyecto y recurrentes) y ausencias. Si lo nombran líder de un proyecto, lo gestiona.' },
   { id: 'Gerente', desc: 'Gestiona a las personas, proyectos y configuración de su departamento.' },
-  { id: 'Administrador', desc: 'Acceso total: todos los departamentos, roles, catálogos y configuración.' },
+  { id: 'Director', desc: 'Toda la DTI: personas, proyectos, solicitudes, reportes, catálogos y configuración.' },
+  { id: 'Administrador', desc: 'Acceso total. Es el único que otorga roles y administra cuentas.' },
 ]
 
 const CAPACIDADES = ['40', '30', '20']
@@ -63,10 +63,9 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
   const formId = useId()
   const toast = useToast()
   const permisos = usePermisos()
-  // Administrador: cualquier rol. Gerente: Usuario o Líder, si la persona no tiene ya un rol reservado.
-  const reservado = (r: Rol) => r === 'Administrador' || r === 'Gerente'
-  const puedeCambiarRol = permisos.esAdmin || (permisos.gestionaEquipo && !(usuario && reservado(usuario.rol)))
-  const rolAsignable = (r: Rol) => permisos.esAdmin || (puedeCambiarRol && !reservado(r))
+  // Los roles los otorga solo el Administrador; los demás dan de alta con el rol Usuario.
+  const puedeCambiarRol = permisos.esAdmin
+  const rolAsignable = (r: Rol) => permisos.esAdmin || r === 'Usuario'
   const create = useCreateUsuario()
   const update = useUpdateUsuario()
   const mutation = editing ? update : create
@@ -108,8 +107,8 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
   const jefes = (personas.data ?? []).filter((p) => p.tipo_recurso !== 'Activo' && p.id_usuario !== usuario?.id_usuario)
   const jefeSugerido = useMemo(() => {
     if (!v.departamento || esActivo) return undefined
-    const director = jefes.find((p) => p.rol === 'Administrador')
-    if (v.departamento === 'Dirección' || v.rol === 'Gerente' || v.rol === 'Administrador') return director
+    const director = jefes.find((p) => p.rol === 'Director') ?? jefes.find((p) => p.rol === 'Administrador')
+    if (v.departamento === 'Dirección' || v.rol === 'Gerente' || v.rol === 'Director' || v.rol === 'Administrador') return director
     return jefes.find((p) => p.rol === 'Gerente' && p.departamento === v.departamento) ?? director
   }, [v.departamento, v.rol, esActivo, personas.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -274,7 +273,7 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
                   onCreado={(id) => setValue('id_puesto', String(id), { shouldDirty: true, shouldValidate: true })} />
                 <SelectField label="Reporta a"
                   hint={jefeSugerido && v.id_jefe === String(jefeSugerido.id_usuario) && !jefeTocado.current
-                    ? `Sugerido: ${jefeSugerido.rol.toLowerCase()} ${v.departamento === 'Dirección' || jefeSugerido.rol === 'Administrador' ? 'de la DTI' : `de ${v.departamento}`}.`
+                    ? `Sugerido: ${jefeSugerido.rol.toLowerCase()} ${v.departamento === 'Dirección' || jefeSugerido.rol === 'Director' || jefeSugerido.rol === 'Administrador' ? 'de la DTI' : `de ${v.departamento}`}.`
                     : undefined}
                   {...register('id_jefe', { onChange: () => { jefeTocado.current = true } })}>
                   <option value="">Nadie (cabeza de área)</option>
@@ -291,8 +290,7 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
             )}
 
             {!esActivo && (
-              <Field label="Rol de acceso" hint={permisos.esAdmin ? undefined : puedeCambiarRol
-                ? 'Puedes asignar Usuario o Líder; Gerente y Administrador los otorga el Administrador.' : 'Solo el Administrador puede cambiar este rol.'}>
+              <Field label="Rol de acceso" hint={puedeCambiarRol ? undefined : 'Solo el Administrador otorga y cambia roles.'}>
                 {() => (
                   <div>
                     <div role="radiogroup" aria-label="Rol de acceso" className="inline-flex w-full rounded-lg border border-border-strong bg-surface-2/60 p-1 sm:w-auto">

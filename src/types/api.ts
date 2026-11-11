@@ -15,9 +15,10 @@ export const esDepartamentoProyecto = (d: string | null | undefined): d is Depar
 export const TIPOS_RECURSO = ['Interno', 'Externo', 'Activo'] as const
 export type TipoRecurso = (typeof TIPOS_RECURSO)[number]
 
-/** Administrador: todo. Gerente: su departamento. Líder: crea proyectos en su departamento y gestiona los
- * que lidera. Usuario: consulta y trabaja sus propias tareas. */
-export const ROLES = ['Administrador', 'Gerente', 'Líder', 'Usuario'] as const
+/** Administrador: todo, y es el único que otorga roles y administra cuentas. Director: toda la DTI y su configuración.
+ * Gerente: su departamento. Usuario: consulta y trabaja sus propias tareas. Liderar no es un rol: quien es líder de un
+ * proyecto (`lider_id`) lo gestiona. */
+export const ROLES = ['Administrador', 'Director', 'Gerente', 'Usuario'] as const
 export type Rol = (typeof ROLES)[number]
 
 export const NIVELES_SKILL = ['Básico', 'Intermedio', 'Experto'] as const
@@ -151,6 +152,8 @@ export interface Sesion {
   password_temporal: boolean
   /** El asistente de IA está configurado para esta sesión. */
   asistente_disponible: boolean
+  /** «Ver como»: el Administrador que está viendo la plataforma como esta persona (solo lectura). */
+  vista_de: string | null
 }
 
 export interface SesionToken {
@@ -262,7 +265,8 @@ export interface Documento {
   /** Id de la primera versión: lo comparten todas las versiones del documento. */
   id_grupo: number
   version: number
-  id_proyecto: number
+  id_proyecto: number | null
+  id_solicitud: number | null
   id_tarea: number | null
   id_hito: number | null
   nombre: string
@@ -1117,6 +1121,9 @@ export interface Notificacion {
   id_tarea: number | null
   titulo_tarea: string | null
   id_solicitud: number | null
+  /** Aviso de solicitud: por evaluar, o la propia aprobada o rechazada (con `motivo`). */
+  tipo_aviso: 'Evaluar' | 'Aprobada' | 'Rechazada' | null
+  motivo: string | null
   /** Nulos en una tarea recurrente (viene `id_recurrente`). */
   id_proyecto: number | null
   nombre_proyecto: string | null
@@ -1416,7 +1423,7 @@ export type TipoLeccion = (typeof TIPOS_LECCION)[number]
 export interface LeccionIn { tipo: TipoLeccion; categoria: CategoriaRiesgo; descripcion: string; recomendacion?: string | null }
 export interface Leccion extends LeccionIn { id_leccion: number; id_proyecto: number; autor_nombre: string; fecha: string; recomendacion: string | null }
 
-export const ESTADOS_DEMANDA = ['Solicitado', 'Analizado', 'Priorizado', 'Esperando Capacidad', 'Planeado', 'En Ejecución', 'Rechazado'] as const
+export const ESTADOS_DEMANDA = ['Solicitado', 'Analizado', 'Priorizado', 'Esperando Capacidad', 'Planeado', 'En Ejecución', 'Rechazado', 'Retirada'] as const
 export type EstadoDemanda = (typeof ESTADOS_DEMANDA)[number]
 export interface SolicitudIn {
   titulo: string; descripcion_necesidad: string; id_empresa: number; id_area: number
@@ -1434,6 +1441,14 @@ export interface Solicitud {
   /** 0–100; nulo si falta algún criterio. */
   puntaje: Decimal | null
   notas_analisis: string | null; estado_demanda: EstadoDemanda; fecha_solicitud: string; id_proyecto: number | null
+  /** Lo que falta capturar para poder aprobarla; vacío si está completa o ya se resolvió. */
+  faltantes_analisis: string[]
+  /** Departamento de la DTI de quien la registró. */
+  departamento_solicitante: Departamento | null
+  /** Días hábiles desde su registro, mientras no se resuelve. */
+  dias_espera: number | null
+  estado_proyecto: EstadoProyecto | null
+  avance_proyecto: Decimal | null
 }
 export interface CapacidadDepartamento {
   departamento: DepartamentoProyecto

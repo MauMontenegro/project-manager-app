@@ -216,7 +216,7 @@ function Header({ p }: { p: Detalle }) {
   const [editing, setEditing] = useState(false)
   const [ciclo, setCiclo] = useState(false)
   const [eliminando, setEliminando] = useState(false)
-  const { esAdmin, editaProyecto } = usePermisos()
+  const { alcanceTotal, editaProyecto } = usePermisos()
   const gestiona = editaProyecto(p)
   const { map: usuarios } = useUsuarioMap()
   const lider = usuarios.get(p.lider_id)
@@ -262,7 +262,7 @@ function Header({ p }: { p: Detalle }) {
             <Button variant={porIniciar ? undefined : 'primary'} icon={<RefreshCw className="size-4" />} onClick={() => setCiclo(true)}>Cambiar estatus</Button>
           )}
           {gestiona && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Editar</Button>}
-          {esAdmin && (
+          {alcanceTotal && (
             <Button variant="ghost" className="text-muted hover:text-danger" icon={<Trash2 className="size-4" />}
               aria-label="Eliminar proyecto" title="Eliminar proyecto" onClick={() => setEliminando(true)} />
           )}

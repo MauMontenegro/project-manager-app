@@ -72,7 +72,7 @@ export default function Proyectos() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const { sesion } = useAuth()
-  const { gestionaEquipo, esAdmin } = usePermisos()
+  const { gestionaEquipo, alcanceTotal } = usePermisos()
   const equipoActivo = useEquipoTrabajoActivo()
 
   // Sin `?espacio=` se abre el del departamento de quien consulta.
@@ -136,7 +136,7 @@ export default function Proyectos() {
     if (n.has(id)) n.delete(id); else n.add(id)
     return n
   })
-  const seleccionable = esAdmin
+  const seleccionable = alcanceTotal
     ? { seleccion, alternar }
     : undefined
 
@@ -284,14 +284,14 @@ export default function Proyectos() {
           ) : (
             <>
               {/* Columnas a la medida: se arrastran para reordenarlas y se redimensionan desde su borde. */}
-              <Table className="table-fixed [&_td]:overflow-hidden [&_td]:text-ellipsis" style={{ minWidth: columnas.total + (esAdmin ? ANCHO_SELECCION : 0) }}>
+              <Table className="table-fixed [&_td]:overflow-hidden [&_td]:text-ellipsis" style={{ minWidth: columnas.total + (alcanceTotal ? ANCHO_SELECCION : 0) }}>
                 <colgroup>
-                  {esAdmin && <col style={{ width: ANCHO_SELECCION }} />}
+                  {alcanceTotal && <col style={{ width: ANCHO_SELECCION }} />}
                   {columnas.visibles.map((c) => <col key={c.id} style={{ width: columnas.ancho(c.id) }} />)}
                 </colgroup>
                 <thead>
                   <tr>
-                    {esAdmin && (
+                    {alcanceTotal && (
                       <Th className="px-3">
                         <input type="checkbox" className="size-4 accent-[var(--brand)]" aria-label="Seleccionar todos los proyectos de la página"
                           checked={todos} onChange={() => setSeleccion(todos ? new Set() : new Set(items.map((p) => p.id_proyecto)))} />

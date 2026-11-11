@@ -35,12 +35,24 @@ export class ApiError extends Error {
 
 type Query = Record<string, string | number | boolean | number[] | string[] | undefined | null>
 
-/** Lo registra el proveedor de autenticación: token vigente y qué hacer ante un 401. */
+/** Lo registra el proveedor de autenticación: token vigente, persona de «Ver como» y qué hacer ante un 401. */
 let getToken: () => Promise<string | null> = async () => null
+let getVerComo: () => number | null = () => null
 let onUnauthorized: () => void = () => {}
-export function configureAuth(opts: { getToken: () => Promise<string | null>; onUnauthorized: () => void }) {
+export function configureAuth(opts: {
+  getToken: () => Promise<string | null>; getVerComo: () => number | null; onUnauthorized: () => void
+}) {
   getToken = opts.getToken
+  getVerComo = opts.getVerComo
   onUnauthorized = opts.onUnauthorized
+}
+
+/** Sesión y, si el Administrador está en «Ver como», la persona (salvo `comoYo`: lo que se pide con su propia vista). */
+async function autenticar(headers: Record<string, string>, comoYo = false): Promise<void> {
+  const token = await getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  const verComo = comoYo ? null : getVerComo()
+  if (verComo) headers['X-Ver-Como'] = String(verComo)
 }
 
 function buildUrl(path: string, query?: Query): string {
@@ -57,13 +69,12 @@ function buildUrl(path: string, query?: Query): string {
 export async function request<T>(
   method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
-  opts: { query?: Query; body?: unknown } = {},
+  opts: { query?: Query; body?: unknown; comoYo?: boolean } = {},
 ): Promise<T> {
   let res: Response
   const headers: Record<string, string> = {}
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
-  const token = await getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  await autenticar(headers, opts.comoYo)
   try {
     res = await fetch(buildUrl(path, opts.query), {
       method,
@@ -90,8 +101,7 @@ export async function request<T>(
  * Llama a `onEvento` con cada línea a medida que llega. */
 export async function streamNdjson<E>(path: string, body: unknown, onEvento: (e: E) => void, signal?: AbortSignal): Promise<void> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  const token = await getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  await autenticar(headers)
   let res: Response
   try {
     res = await fetch(buildUrl(path), { method: 'POST', headers, body: JSON.stringify(body), signal })
@@ -128,8 +138,7 @@ function safeJson(text: string): unknown {
 /** Descarga un archivo autenticado (p. ej. un PDF) y lo guarda con `nombre`. */
 async function descargar(path: string, nombre: string): Promise<void> {
   const headers: Record<string, string> = {}
-  const token = await getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  await autenticar(headers)
   let res: Response
   try {
     res = await fetch(buildUrl(path), { headers })
@@ -150,7 +159,7 @@ async function descargar(path: string, nombre: string): Promise<void> {
 }
 
 export const http = {
-  get: <T>(path: string, query?: Query) => request<T>('GET', path, { query }),
+  get: <T>(path: string, query?: Query, opts?: { comoYo?: boolean }) => request<T>('GET', path, { query, ...opts }),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, { body: body ?? {} }),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, { body }),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, { body }),

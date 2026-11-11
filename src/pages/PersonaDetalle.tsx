@@ -48,12 +48,14 @@ export function Ficha({ u, perfil }: { u: Usuario; perfil?: boolean }) {
   const asignaciones = useAsignacionesPersona(u.id_usuario)
   const jefe = useUsuario(u.id_jefe ?? 0, u.id_jefe !== null)
   const puesto = puestos.data?.find((p) => p.id_puesto === u.id_puesto)?.nombre_puesto
-  const editable = permisos.gestionaDepartamento(u.departamento)
+  // La cuenta de un Administrador solo la toca otro Administrador.
+  const editable = permisos.gestionaDepartamento(u.departamento) && (permisos.esAdmin || u.rol !== 'Administrador')
   const gestionaAusencias = editable || permisos.esYo(u.id_usuario)
   // Contraseñas: solo con inicio de sesión habilitado y para personas activas con correo (no activos no humanos).
   const accede = !!sesion?.auth_habilitada && u.activo && u.tipo_recurso !== 'Activo' && !!u.correo
   const restablecePassword = accede && !perfil && !permisos.esYo(u.id_usuario)
-    && (permisos.esAdmin || (editable && u.rol !== 'Administrador' && u.rol !== 'Gerente'))
+    && (permisos.esAdmin || (permisos.gestionaEquipo && !permisos.alcanceTotal && editable
+      && u.rol !== 'Director' && u.rol !== 'Gerente'))
 
   const cap = capacidad.data?.[0]
   const vigentes = asignaciones.data?.filter((a) => a.vigente) ?? []

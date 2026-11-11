@@ -60,7 +60,7 @@ export default function Reportes() {
       <>
         <PageHeader title="Reportes" />
         <EmptyState icon={<BarChart3 className="size-6" />} title="Reportes para Gerentes y Dirección"
-          description="Los dashboards de estatus, salud y carga los usan los Gerentes (de su departamento) y el Administrador (de toda la DTI)." />
+          description="Los dashboards de estatus, salud y carga los usan los Gerentes (de su departamento) y el Director y el Administrador (de toda la DTI)." />
       </>
     )
   }
@@ -71,14 +71,14 @@ export default function Reportes() {
 }
 
 function Tablero({ catalogo, propios, plantillas }: { catalogo: CatalogoReporte; propios: DashboardReporte[]; plantillas: DashboardReporte[] }) {
-  const { esAdmin } = usePermisos()
+  const { alcanceTotal } = usePermisos()
   const toast = useToast()
   const [params, setParams] = useSearchParams()
   const todos = [...propios, ...plantillas]
   const elegido = todos.find((d) => d.id_dashboard === Number(params.get('d')))
     ?? propios.find((d) => d.predeterminado) ?? propios[0] ?? plantillas[0]
   const elegir = (id: number) => setParams((p) => { p.set('d', String(id)); return p }, { replace: true })
-  const editable = !!elegido && (!elegido.es_plantilla || esAdmin)
+  const editable = !!elegido && (!elegido.es_plantilla || alcanceTotal)
 
   const actualizar = useActualizarDashboard()
   const restablecer = useRestablecerDashboard()
@@ -211,7 +211,7 @@ function Tablero({ catalogo, propios, plantillas }: { catalogo: CatalogoReporte;
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-2/60 px-4 py-3 text-sm">
           <p className="text-muted">
             <span className="font-medium text-fg">Plantilla.</span> {elegido.descripcion ?? ''}{' '}
-            {esAdmin ? 'Los cambios que hagas aquí los verán quienes creen un dashboard desde ella.' : 'Haz una copia para personalizarla.'}
+            {alcanceTotal ? 'Los cambios que hagas aquí los verán quienes creen un dashboard desde ella.' : 'Haz una copia para personalizarla.'}
           </p>
           <Button size="sm" icon={<Copy className="size-4" />} onClick={() => setNuevo(true)}>Crear mi copia</Button>
         </div>
@@ -340,7 +340,7 @@ function NuevoDashboardModal({ origen, propios, plantillas, onClose, onCreado }:
   origen: DashboardReporte; propios: DashboardReporte[]; plantillas: DashboardReporte[]
   onClose: () => void; onCreado: (d: DashboardReporte) => void
 }) {
-  const { esAdmin } = usePermisos()
+  const { alcanceTotal } = usePermisos()
   const crear = useCrearDashboard()
   const [base, setBase] = useState<string>(String(origen.id_dashboard))
   const [nombre, setNombre] = useState(origen.es_plantilla ? `Mi ${origen.nombre}` : `${origen.nombre} (copia)`)
@@ -370,7 +370,7 @@ function NuevoDashboardModal({ origen, propios, plantillas, onClose, onCreado }:
             </label>
           ))}
         </fieldset>
-        {esAdmin && (
+        {alcanceTotal && (
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-0.5" checked={plantilla} onChange={(e) => setPlantilla(e.target.checked)} />
             <span>Guardar como plantilla <span className="block text-xs text-muted">La verán todos los Gerentes como punto de partida.</span></span>

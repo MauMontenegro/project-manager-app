@@ -8,6 +8,7 @@ import { Avatar } from '@/components/ui/Layout'
 import { NotificacionesBell } from './NotificacionesBell'
 import { Asistente } from '@/features/asistente/Asistente'
 import { EquipoTrabajoProvider, SelectorEquipoTrabajo } from '@/features/equipos-trabajo/EquipoTrabajoActivo'
+import { AvisoVerComo, SelectorVerComo } from '@/features/usuarios/VerComo'
 
 const nav = [
   { to: '/', label: 'Panel', icon: LayoutDashboard, end: true },
@@ -110,6 +111,7 @@ export function AppShell() {
         <div className="px-2 py-2"><Brand /></div>
         <div className="mt-4"><SelectorEquipoTrabajo /></div>
         <div className="mt-4 flex-1 overflow-y-auto"><NavList /></div>
+        <div className="mb-2 empty:hidden"><SelectorVerComo /></div>
         <div className="border-t border-border pt-2"><UserCard /></div>
         <div className="flex items-center justify-between border-t border-border px-2 pt-3">
           <NotificacionesBell />
@@ -137,11 +139,13 @@ export function AppShell() {
             </div>
             <div className="mb-4"><SelectorEquipoTrabajo onNavigate={() => setOpen(false)} /></div>
             <div className="flex-1 overflow-y-auto"><NavList onNavigate={() => setOpen(false)} /></div>
+            <div className="mb-2 empty:hidden"><SelectorVerComo /></div>
             <div className="border-t border-border pt-2"><UserCard /></div>
           </div>
         </div>
       )}
 
+      <AvisoVerComo />
       <main id="main" className="w-full px-4 py-[22px] sm:px-5 lg:px-[26px] lg:py-7">
         <Outlet />
       </main>

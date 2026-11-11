@@ -17,7 +17,7 @@ import { ACCIONES_FILA, BarraCatalogo, SinCoincidencias, sinAcentos } from './ca
 export function CatalogoOrganizacion() {
   const empresas = useEmpresas()
   const areas = useAreas()
-  const { esAdmin } = usePermisos()
+  const { alcanceTotal } = usePermisos()
   const [newEmpresa, setNewEmpresa] = useState(false)
   const [newArea, setNewArea] = useState<number | null>(null)
   const [busqueda, setBusqueda] = useState('')
@@ -39,7 +39,7 @@ export function CatalogoOrganizacion() {
     visibles.forEach((e) => (todasMarcadas ? n.delete(e.id_empresa) : n.add(e.id_empresa)))
     return n
   })
-  const columnas = cn('grid items-start gap-x-4 gap-y-2 px-5', esAdmin
+  const columnas = cn('grid items-start gap-x-4 gap-y-2 px-5', alcanceTotal
     ? 'grid-cols-[1rem_minmax(0,1fr)] md:grid-cols-[1rem_minmax(0,16rem)_minmax(0,1fr)_auto]'
     : 'md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_auto]')
 
@@ -48,7 +48,7 @@ export function CatalogoOrganizacion() {
 
   return (
     <>
-      {esAdmin && seleccion.size > 0 ? (
+      {alcanceTotal && seleccion.size > 0 ? (
         <div className="mb-4 flex h-9 flex-wrap items-center gap-3">
           <span className="text-sm font-medium">{seleccion.size} {seleccion.size === 1 ? 'seleccionada' : 'seleccionadas'}</span>
           <Button size="sm" variant="ghost" onClick={() => setSeleccion(new Set())}>Quitar selección</Button>
@@ -69,7 +69,7 @@ export function CatalogoOrganizacion() {
         ) : (
           <>
             <div className={cn(columnas, 'hidden border-b border-border py-2 text-xs text-muted md:grid')}>
-              {esAdmin && (
+              {alcanceTotal && (
                 <input type="checkbox" className="mt-0.5 size-4 cursor-pointer accent-[var(--brand)]" checked={todasMarcadas} onChange={marcarVisibles}
                   aria-label={busqueda ? 'Seleccionar resultados' : 'Seleccionar todas'} />
               )}
@@ -82,7 +82,7 @@ export function CatalogoOrganizacion() {
                   const marcada = seleccion.has(e.id_empresa)
                   return (
                     <li key={e.id_empresa} className={cn(columnas, 'group py-3', marcada && 'bg-brand-soft/50')}>
-                      {esAdmin && (
+                      {alcanceTotal && (
                         <input type="checkbox" className="mt-1 size-4 cursor-pointer accent-[var(--brand)]" checked={marcada}
                           onChange={() => alternar(e.id_empresa)} aria-label={`Seleccionar ${e.nombre_empresa}`} />
                       )}
@@ -92,15 +92,15 @@ export function CatalogoOrganizacion() {
                         </p>
                         {(e.grupo || e.division) && <p className="truncate text-xs text-muted">{[e.grupo, e.division].filter(Boolean).join(', ')}</p>}
                       </div>
-                      <ul className={cn('flex flex-wrap gap-1.5', esAdmin && 'col-start-2 md:col-start-auto')}>
+                      <ul className={cn('flex flex-wrap gap-1.5', alcanceTotal && 'col-start-2 md:col-start-auto')}>
                         {propias.map((a) => (
                           <li key={a.id_area} title={a.codigo_area} className="rounded-md bg-surface-2 px-2 py-0.5 text-xs">{a.nombre_area}</li>
                         ))}
                         {propias.length === 0 && <li className="py-0.5 text-xs text-muted">Sin áreas</li>}
                       </ul>
-                      <div className={cn(ACCIONES_FILA, esAdmin && 'col-start-2 md:col-start-auto')}>
+                      <div className={cn(ACCIONES_FILA, alcanceTotal && 'col-start-2 md:col-start-auto')}>
                         <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setNewArea(e.id_empresa)}>Área</Button>
-                        {esAdmin && (
+                        {alcanceTotal && (
                           <IconButton label={`Eliminar ${e.nombre_empresa}`} className="size-8 hover:text-danger" onClick={() => setEliminar([e])}>
                             <Trash2 className="size-4" />
                           </IconButton>

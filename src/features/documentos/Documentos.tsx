@@ -3,7 +3,7 @@ import {
   Download, Eye, File, FileArchive, FileImage, FileSpreadsheet, FileText, FolderOpen, History, Presentation, Trash2, Upload,
 } from 'lucide-react'
 import {
-  abrirDocumento, useDocumentos, useDocumentosConfig, useEliminarDocumento, useSubirDocumento, useVersiones,
+  abrirDocumento, useDocumentos, useDocumentosConfig, useDocumentosSolicitud, useEliminarDocumento, useSubirDocumento, useVersiones,
 } from '@/api/documentos'
 import { Badge } from '@/components/ui/Badge'
 import { Button, IconButton } from '@/components/ui/Button'
@@ -36,8 +36,10 @@ interface Subida { clave: string; nombre: string; progreso: number }
 
 /** Documentos de un proyecto (con los de sus tareas y entregables) o, con `idTarea`, solo los de esa tarea. Suben
  * quien gestiona el proyecto y la persona asignada a la tarea; en un proyecto cerrado son de solo lectura. */
-export function Documentos({ idProyecto, idTarea, puedeSubir, cerrado, compacto }: {
-  idProyecto: number
+export function Documentos({ idProyecto, idSolicitud, idTarea, puedeSubir, cerrado, compacto }: {
+  idProyecto?: number
+  /** Adjuntos de una solicitud de proyecto en lugar de los de un proyecto. */
+  idSolicitud?: number
   idTarea?: number
   puedeSubir: boolean
   cerrado: boolean
@@ -45,7 +47,9 @@ export function Documentos({ idProyecto, idTarea, puedeSubir, cerrado, compacto 
   compacto?: boolean
 }) {
   const config = useDocumentosConfig()
-  const q = useDocumentos(idProyecto, idTarea, !!config.data?.habilitado)
+  const deProyecto = useDocumentos(idProyecto ?? 0, idTarea, !!config.data?.habilitado && idProyecto != null)
+  const deSolicitud = useDocumentosSolicitud(idSolicitud ?? 0, !!config.data?.habilitado && idSolicitud != null)
+  const q = idSolicitud != null ? deSolicitud : deProyecto
   const subir = useSubirDocumento()
   const toast = useToast()
   const input = useRef<HTMLInputElement>(null)
@@ -67,7 +71,8 @@ export function Documentos({ idProyecto, idTarea, puedeSubir, cerrado, compacto 
       setSubidas((s) => [...s, { clave, nombre: archivo.name, progreso: 0 }])
       subir.mutate(
         {
-          archivo, ...(anterior ? { id_documento_anterior: anterior.id_documento } : { id_proyecto: idProyecto, id_tarea: idTarea }),
+          archivo, ...(anterior ? { id_documento_anterior: anterior.id_documento }
+            : idSolicitud != null ? { id_solicitud: idSolicitud } : { id_proyecto: idProyecto, id_tarea: idTarea }),
           onProgreso: (f) => setSubidas((s) => s.map((x) => (x.clave === clave ? { ...x, progreso: f } : x))),
         },
         {
@@ -125,7 +130,7 @@ export function Documentos({ idProyecto, idTarea, puedeSubir, cerrado, compacto 
       {q.isPending ? <Skeleton className="h-16" />
         : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
           : q.data.length === 0 ? (
-            compacto ? <p className="text-sm text-muted">Sin documentos.</p>
+            compacto ? <p className="text-sm text-muted">{idSolicitud != null ? 'Sin archivos adjuntos.' : 'Sin documentos.'}</p>
               : <EmptyState icon={<FolderOpen className="size-6" />} title="Sin documentos"
                 description={editable ? 'Sube contratos, actas, especificaciones o evidencias del proyecto y sus tareas.' : 'Aún no hay documentos en este proyecto.'} />
           ) : (
@@ -143,7 +148,7 @@ export function Documentos({ idProyecto, idTarea, puedeSubir, cerrado, compacto 
   if (compacto) {
     return (
       <section aria-labelledby="documentos-titulo" className="space-y-3">
-        <h3 id="documentos-titulo" className="text-sm font-medium">Documentos</h3>
+        <h3 id="documentos-titulo" className="text-sm font-medium">{idSolicitud != null ? 'Archivos adjuntos' : 'Documentos'}</h3>
         {lista}
       </section>
     )

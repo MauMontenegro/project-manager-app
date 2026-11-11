@@ -8,6 +8,7 @@ export const keysDocumentos = {
   config: ['documentos', 'config'] as const,
   // Bajo 'proyectos': la bitácora y el proyecto se refrescan con ellos.
   lista: (idProyecto: number, idTarea?: number) => ['proyectos', 'documentos', idProyecto, idTarea ?? null] as const,
+  solicitud: (idSolicitud: number) => ['proyectos', 'documentos', 'solicitud', idSolicitud] as const,
   versiones: (idGrupo: number) => ['proyectos', 'documentos', 'versiones', idGrupo] as const,
 }
 
@@ -23,6 +24,15 @@ export function useDocumentos(idProyecto: number, idTarea?: number, enabled = tr
   return useQuery({
     queryKey: keysDocumentos.lista(idProyecto, idTarea),
     queryFn: () => http.get<Documento[]>(`/proyectos/${idProyecto}/documentos`, { id_tarea: idTarea }),
+    enabled,
+  })
+}
+
+/** Adjuntos de una solicitud de proyecto (también después de aprobarla). */
+export function useDocumentosSolicitud(idSolicitud: number, enabled = true) {
+  return useQuery({
+    queryKey: keysDocumentos.solicitud(idSolicitud),
+    queryFn: () => http.get<Documento[]>(`/demanda/${idSolicitud}/documentos`),
     enabled,
   })
 }
@@ -58,6 +68,7 @@ function subirAlBucket(s: SubidaDocumento, archivo: File, onProgreso: (fraccion:
 export interface SubidaIn {
   archivo: File
   id_proyecto?: number
+  id_solicitud?: number
   id_tarea?: number
   id_hito?: number
   /** Sube una nueva versión de ese documento. */

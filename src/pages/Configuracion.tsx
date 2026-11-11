@@ -46,18 +46,18 @@ const GRUPOS: Array<{ id: string; label: string; secciones: Seccion[] }> = [
  * conjuntos (las de un departamento las edita su Gerente o el Administrador; los demás Gerentes las consultan); y los
  * catálogos de etiquetas, organización, proveedores, puestos y skills. */
 export default function Configuracion() {
-  const { esAdmin, gestionaEquipo, gestionaDepartamentoProyecto } = usePermisos()
+  const { alcanceTotal, gestionaEquipo, gestionaDepartamentoProyecto } = usePermisos()
   const { sesion } = useAuth()
   const [params, setParams] = useSearchParams()
   if (!gestionaEquipo) {
     return (
       <>
         <PageHeader title="Configuración" />
-        <Card><EmptyState icon={<Lock className="size-6" />} title="Sin acceso" description="Solo el Administrador y los Gerentes pueden ver la configuración." /></Card>
+        <Card><EmptyState icon={<Lock className="size-6" />} title="Sin acceso" description="Solo el Administrador, el Director y los Gerentes pueden ver la configuración." /></Card>
       </>
     )
   }
-  const grupos = GRUPOS.filter((g) => g.id !== 'general' || esAdmin)
+  const grupos = GRUPOS.filter((g) => g.id !== 'general' || alcanceTotal)
   const todas = grupos.flatMap((g) => g.secciones)
   const propia = todas.find((s) => s.departamento === sesion?.departamento)
   const seccion = todas.find((s) => s.id === params.get('seccion')) ?? propia ?? todas[0]

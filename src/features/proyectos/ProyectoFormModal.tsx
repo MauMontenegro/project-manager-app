@@ -133,6 +133,8 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
   const deptos = watch('deptos')
   const departamento = watch('departamento')
   const conjunto = editing ? proyecto!.es_conjunto : deptos.length > 1
+  // El líder lo nombra el Gerente del departamento, el Director o el Administrador; el propio líder no lo cambia.
+  const fijaLider = editing && !permisos.asignaLider(proyecto!)
 
   // En un conjunto, cada subproyecto lo lidera por defecto el Gerente de su departamento.
   const gerenteDe = (d: DepartamentoProyecto) => lideres.find((u) => u.rol === 'Gerente' && u.departamento === d)
@@ -181,7 +183,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
       problema_oportunidad: v.problema_oportunidad.trim(),
       alcance: v.alcance.trim(),
       fuera_de_alcance: v.fuera_de_alcance.trim(),
-      lider_id: Number(v.lider_id),
+      lider_id: fijaLider ? proyecto!.lider_id : Number(v.lider_id),
       fecha_tentativa: emptyToNull(v.fecha_tentativa),
       fecha_comprometida: emptyToNull(v.fecha_comprometida),
       // null = cálculo automático (el backend lo calcula con el calendario laboral).
@@ -304,8 +306,9 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
             {!editing && deptos.length === 1 && <SelectorPlantilla form={form} departamento={deptos[0]} etiqueta="Plantilla de fases" />}
             <SelectField key={`lider-${personas.isSuccess}`} label={conjunto ? 'Coordinador del conjunto' : 'Líder'} required
               error={errors.lider_id?.message}
-              hint={conjunto ? 'Cada subproyecto tiene su propio líder.' : personas.data && lideres.length === 0 ? 'No hay personas activas en el Equipo.' : undefined}
-              {...register('lider_id', { required })}>
+              hint={fijaLider ? 'Lo asigna el Gerente del departamento, el Director o el Administrador.'
+                : conjunto ? 'Cada subproyecto tiene su propio líder.' : personas.data && lideres.length === 0 ? 'No hay personas activas en el Equipo.' : undefined}
+              disabled={fijaLider} {...register('lider_id', { required })}>
               <option value="">Selecciona un líder…</option>
               <OpcionesLider usuarios={lideres} primero={editing ? proyecto!.departamento ?? undefined : deptos[0]} />
             </SelectField>
