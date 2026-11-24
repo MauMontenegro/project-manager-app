@@ -1,0 +1,118 @@
+############################
+# Include jobs or functions
+include:
+  - project: "petroil/ci_templates"
+    file:
+      - "cache/node_modules.pnpm.yml"
+      - "tools/review_pr_agent.yml"
+      - "tools/sonarqube.yml"
+      - "docker/build.yml"
+      - "docker/artifacts.yml"
+      - "GCP/cloud-run/deploy.yml"
+      - "notify/templates.yml"
+
+############################
+# CI Stages
+stages:
+  - review
+  - setup
+  - test
+  - build
+  - vulnerability
+  - deploy
+  - notify
+
+############################
+# Variables & CI config
+variables:
+  SERVICE_NAME: "application/project-manager"
+
+##########################
+# Begin stages
+code@review:
+  stage: review
+  extends: .pr-agent-ai
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "development"'
+      when: always
+    - when: never
+
+## Setup: Dependencies install and cache
+setup@node_modules:
+  stage: setup
+  image: node:22-alpine
+  extends: .pnpm_modules-cache
+  script:
+    - corepack enable
+    - corepack prepare pnpm@11.17.0 --activate
+    - pnpm install --frozen-lockfile
+  cache:
+    policy: pull-push
+    key:
+      files:
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+    paths:
+      - .npm
+  artifacts:
+    expire_in: 1h
+    paths:
+      - node_modules/
+
+## Test: Type check (tsc)
+test@typecheck:
+  stage: test
+  image: node:22-alpine
+  extends: .pnpm_modules-cache
+  needs: ["setup@node_modules"]
+  before_script:
+    - corepack enable
+    - corepack prepare pnpm@11.17.0 --activate
+  script:
+    - pnpm run typecheck
+
+
+## Build: Build Docker image
+build@branches:
+  stage: build
+  extends: .docker_build_image
+  variables:
+    ENV_NAME: "${CI_COMMIT_REF_NAME}_environment"
+  before_script:
+    - cat ${!ENV_NAME} > $CI_PROJECT_DIR/.env
+  only:
+    - testing
+
+build@tags:
+  stage: build
+  extends: .docker_build_image
+  before_script:
+    - cat ${production_environment} > $CI_PROJECT_DIR/.env
+  only:
+    - master
+
+vulnerability@branches:
+  stage: vulnerability
+  extends: .artifacts_vulnerabilities
+  environment:
+    name: testing
+  only:
+    - testing
+
+## Deploy: GCP with Cloud Run
+deploy:
+  stage: deploy
+  extends: .gcp_cloud_run_deploy
+  tags:
+    - docker
+  only:
+    - testing
+    - master
+
+## Notify: Send telegram notifications
+notify@branches:
+  stage: notify
+  extends: .notify_branches
+  only:
+    - testing
+    - master
