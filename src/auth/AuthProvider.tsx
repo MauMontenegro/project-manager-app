@@ -112,7 +112,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const entrar = useCallback(async () => {
     setRechazada(false)
-    await auth0Ref.current.loginWithRedirect({ appState: { returnTo: window.location.pathname + window.location.search } })
+    // Desde /auth/login o /auth/callback no hay a dónde volver: al inicio.
+    const { pathname, search } = window.location
+    await auth0Ref.current.loginWithRedirect({ appState: { returnTo: pathname.startsWith('/auth/') ? '/' : pathname + search } })
   }, [])
 
   const salir = useCallback(async () => {
@@ -120,7 +122,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     guardarVerComo(null)
     setVerComoState(null)
     qc.clear()
-    if (AUTH_ENABLED) await auth0Ref.current.logout({ logoutParams: { returnTo: window.location.origin } })
+    // Auth0 solo regresa a las URLs de su lista «Allowed Logout URLs»; la registrada es /auth/login (como ControlVehicular).
+    if (AUTH_ENABLED) await auth0Ref.current.logout({ logoutParams: { returnTo: `${window.location.origin}/auth/login` } })
   }, [qc])
 
   // 403 de /sesion con la vista propia: la cuenta de Auth0 no corresponde a nadie activo del Equipo.

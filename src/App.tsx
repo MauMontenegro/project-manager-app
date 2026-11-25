@@ -31,6 +31,7 @@ export default function App() {
       <Routes>
         {/* Regreso de Auth0: el proveedor ya canjeó el código y navega a donde estaba la persona. */}
         <Route path="auth/callback" element={<Navigate to="/" replace />} />
+        <Route path="auth/login" element={<Navigate to="/" replace />} />
         <Route element={<AppShell />}>
           <Route index element={<Dashboard />} />
           <Route path="proyectos" element={<Proyectos />} />
