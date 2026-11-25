@@ -1,21 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Auth0Provider, useAuth0 } from '@auth0/auth0-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { keys, useSesion } from '@/api/hooks'
-import { ApiError, configureAuth, http } from '@/lib/http'
-import type { Departamento, ProyectoBase, Sesion, SesionToken } from '@/types/api'
-import { guardarSesion, guardarVerComo, leerSesion, leerVerComo } from './sesionLocal'
+import { useSesion } from '@/api/hooks'
+import { ApiError, configureAuth } from '@/lib/http'
+import type { Departamento, ProyectoBase, Sesion } from '@/types/api'
+import { guardarVerComo, leerVerComo } from './sesionLocal'
 
 const AUTH_ENABLED = import.meta.env.VITE_AUTH_ENABLED === 'true'
 
-type Estado = 'cargando' | 'anonimo' | 'autenticado'
+type Estado = 'cargando' | 'anonimo' | 'sin_acceso' | 'autenticado'
 
 interface AuthValue {
   estado: Estado
   sesion?: Sesion
+  /** Por qué no hay sesión: la cuenta no tiene acceso, la sesión venció o Auth0 respondió con un error. */
   error: unknown
-  /** Correo y contraseña. Lanza el error de la API (credenciales, demasiados intentos) para mostrarlo en el formulario. */
-  entrar: (correo: string, password: string) => Promise<void>
-  cambiarPassword: (actual: string, nueva: string) => Promise<void>
+  /** Va a la pantalla de Auth0 y regresa a donde estaba. */
+  entrar: () => Promise<void>
   salir: () => Promise<void>
   /** «Ver como» (solo Administrador): la persona cuya vista se está usando; `null` = la propia. */
   verComo: number | null
@@ -24,39 +26,62 @@ interface AuthValue {
 
 const AuthContext = createContext<AuthValue | null>(null)
 
+/** Login corporativo (Auth0 de Petroil). Debe ir dentro del router: al volver de Auth0 navega a donde estaba la persona. */
+export function Auth0ConRuta({ children }: { children: ReactNode }) {
+  const navigate = useNavigate()
+  if (!AUTH_ENABLED) return children
+  return (
+    <Auth0Provider
+      domain={import.meta.env.VITE_AUTH0_DOMAIN}
+      clientId={import.meta.env.VITE_AUTH0_CLIENT_ID}
+      // Tokens de refresco, no el iframe oculto: en el móvil (Safari, Chrome de Android) las cookies de terceros
+      // están bloqueadas y la renovación silenciosa se quedaría girando. El iframe queda como último recurso.
+      useRefreshTokens
+      useRefreshTokensFallback
+      cacheLocation="localstorage"
+      authorizationParams={{
+        redirect_uri: `${window.location.origin}/auth/callback`,
+        audience: import.meta.env.VITE_AUTH0_AUDIENCE,
+        // `offline_access` es lo que hace que Auth0 entregue el token de refresco.
+        scope: 'openid profile email offline_access',
+      }}
+      onRedirectCallback={(appState) => navigate(appState?.returnTo ?? '/', { replace: true })}
+    >
+      {children}
+    </Auth0Provider>
+  )
+}
+
 /**
- * Con `VITE_AUTH_ENABLED=true` se entra con correo y contraseña (la API emite la sesión); el token viaja en cada
- * petición y la API resuelve el rol. Sin ella, la API responde como la persona local y la app entra directo (solo
- * desarrollo).
+ * Con `VITE_AUTH_ENABLED=true` se entra con la cuenta corporativa (Auth0): su access token viaja en cada petición y
+ * la API reconoce a la persona y su rol. Sin ella, la API responde como la persona local y la app entra directo
+ * (solo desarrollo).
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
-  const tokenRef = useRef<string | null>(null)
-  const [token, setTokenState] = useState<string | null>(() => (tokenRef.current = AUTH_ENABLED ? leerSesion() : null))
-  const [loginError, setLoginError] = useState<unknown>(null)
+  // Fuera de <Auth0Provider> (AUTH_ENABLED=false) devuelve un contexto vacío que no se usa.
+  const auth0 = useAuth0()
+  const auth0Ref = useRef(auth0)
+  auth0Ref.current = auth0
+  // La API rechazó el token (venció o se revocó): se pide entrar de nuevo, sin redirigir solo (evita ciclos).
+  const [rechazada, setRechazada] = useState(false)
   const verComoRef = useRef<number | null>(null)
   const [verComo, setVerComoState] = useState<number | null>(() => (verComoRef.current = leerVerComo()))
 
-  const setToken = useCallback((t: string | null, expira?: string) => {
-    tokenRef.current = t
-    guardarSesion(t, expira)
-    setTokenState(t)
-  }, [])
-
   // Se registra antes de la primera petición (en el render inicial), no en un efecto.
   useState(() => configureAuth({
-    getToken: async () => tokenRef.current,
+    getToken: async () => (AUTH_ENABLED && auth0Ref.current.isAuthenticated ? (await auth0Ref.current.getAccessTokenSilently()) ?? null : null),
     getVerComo: () => verComoRef.current,
     onUnauthorized: () => {
-      if (tokenRef.current) {
-        setToken(null)
-        setLoginError(new ApiError(401, null, 'Tu sesión expiró o se cerró. Vuelve a iniciar sesión.'))
+      if (AUTH_ENABLED && auth0Ref.current.isAuthenticated) {
+        setRechazada(true)
         qc.clear()
       }
     },
   }))
 
-  const sesion = useSesion(!AUTH_ENABLED || !!token)
+  const conCuenta = !AUTH_ENABLED || (auth0.isAuthenticated && !rechazada)
+  const sesion = useSesion(conCuenta)
 
   // Todo lo cargado es de la vista anterior: se descarta y se vuelve a pedir con la nueva.
   const cambiarVista = useCallback((id: number | null) => {
@@ -71,40 +96,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (verComo && sesion.error instanceof ApiError && sesion.error.status === 403) cambiarVista(null)
   }, [verComo, sesion.error, cambiarVista])
 
-  const entrar = useCallback(async (correo: string, password: string) => {
-    setLoginError(null)
-    const s = await http.post<SesionToken>('/auth/login', { correo, password })
-    qc.removeQueries({ queryKey: keys.sesion })
-    setToken(s.access_token, s.expira)
-  }, [qc, setToken])
-
-  const cambiarPassword = useCallback(async (actual: string, nueva: string) => {
-    const s = await http.post<SesionToken>('/auth/password', { actual, nueva })
-    setToken(s.access_token, s.expira)
-    await Promise.all([qc.invalidateQueries({ queryKey: keys.sesion }), qc.invalidateQueries({ queryKey: ['usuarios'] })])
-  }, [qc, setToken])
+  const entrar = useCallback(async () => {
+    setRechazada(false)
+    await auth0Ref.current.loginWithRedirect({ appState: { returnTo: window.location.pathname + window.location.search } })
+  }, [])
 
   const salir = useCallback(async () => {
-    setLoginError(null)
     verComoRef.current = null
     guardarVerComo(null)
     setVerComoState(null)
-    setToken(null)
     qc.clear()
-  }, [qc, setToken])
+    if (AUTH_ENABLED) await auth0Ref.current.logout({ logoutParams: { returnTo: window.location.origin } })
+  }, [qc])
 
-  const habilitada = !AUTH_ENABLED || !!token
+  // 403 de /sesion con la vista propia: la cuenta de Auth0 no corresponde a nadie activo del Equipo.
+  const sinAcceso = !verComo && sesion.error instanceof ApiError && sesion.error.status === 403
   const estado: Estado =
-    habilitada && sesion.isPending
-      ? 'cargando'
-      : habilitada && sesion.data ? 'autenticado' : 'anonimo'
+    AUTH_ENABLED && auth0.isLoading ? 'cargando'
+      : !conCuenta ? 'anonimo'
+        : sesion.isPending ? 'cargando'
+          : sinAcceso ? 'sin_acceso'
+            : sesion.data ? 'autenticado' : 'anonimo'
+
+  const error = rechazada
+    ? new ApiError(401, null, 'Tu sesión expiró o se cerró. Vuelve a iniciar sesión.')
+    : (AUTH_ENABLED ? auth0.error : null) ?? sesion.error
 
   const value = useMemo(
-    () => ({
-      estado, sesion: habilitada ? sesion.data : undefined,
-      error: loginError ?? (AUTH_ENABLED ? null : sesion.error), entrar, cambiarPassword, salir, verComo, cambiarVista,
-    }),
-    [estado, habilitada, sesion.data, sesion.error, loginError, entrar, cambiarPassword, salir, verComo, cambiarVista],
+    () => ({ estado, sesion: conCuenta ? sesion.data : undefined, error, entrar, salir, verComo, cambiarVista }),
+    [estado, conCuenta, sesion.data, error, entrar, salir, verComo, cambiarVista],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

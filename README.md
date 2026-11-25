@@ -7,11 +7,11 @@ SPA en **React 19 + TypeScript + Tailwind CSS v4** (Vite) para el backend descri
 ```bash
 pnpm install
 cp .env.example .env     # VITE_API_URL=http://localhost:8000
-pnpm dev              # http://localhost:5173
+pnpm dev              # http://localhost:3000
 pnpm build            # typecheck + build de producción
 ```
 
-El backend debe estar corriendo en `VITE_API_URL` (CORS permitido para `:5173`).
+El backend debe estar corriendo en `VITE_API_URL` (CORS permitido para `:3000`).
 
 ## Pantallas
 

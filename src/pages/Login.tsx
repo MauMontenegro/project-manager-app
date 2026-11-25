@@ -1,11 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { KeyRound, LogOut, ShieldCheck } from 'lucide-react'
+import { LogIn, LogOut, ShieldCheck } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { Button } from '@/components/ui/Button'
 import { FormError } from '@/components/ui/Feedback'
-import { TextField } from '@/components/ui/Field'
-import { PasswordField } from '@/components/ui/PasswordField'
-import { CambiarPasswordForm } from '@/features/usuarios/CambiarPasswordForm'
 
 /** Marco común de las pantallas sin sesión. */
 function Marco({ titulo, subtitulo, children }: { titulo: string; subtitulo: string; children: ReactNode }) {
@@ -26,45 +23,25 @@ function Marco({ titulo, subtitulo, children }: { titulo: string; subtitulo: str
 
 export default function Login() {
   const { entrar, error } = useAuth()
-  const [correo, setCorreo] = useState('')
-  const [password, setPassword] = useState('')
-  const [intentado, setIntentado] = useState(false)
   const [enviando, setEnviando] = useState(false)
-  const [errorForm, setErrorForm] = useState<unknown>(null)
 
-  const errores = {
-    correo: intentado && !/^\S+@\S+\.\S+$/.test(correo.trim()) ? 'Escribe tu correo corporativo' : undefined,
-    password: intentado && !password ? 'Escribe tu contraseña' : undefined,
-  }
-
-  const enviar = async () => {
-    setIntentado(true)
-    if (!/^\S+@\S+\.\S+$/.test(correo.trim()) || !password) return
+  const ir = async () => {
     setEnviando(true)
-    setErrorForm(null)
     try {
-      await entrar(correo.trim().toLowerCase(), password)
-    } catch (e) {
-      setErrorForm(e)
-      setPassword('')
+      await entrar()
     } finally {
+      // Si Auth0 redirige, la página se va; si no (bloqueado, sin red), el botón vuelve a quedar disponible.
       setEnviando(false)
     }
   }
 
   return (
-    <Marco titulo="Gestión de proyectos DTI" subtitulo="Inicia sesión con tu cuenta corporativa.">
-      <form noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); void enviar() }}>
-        <TextField label="Correo" type="email" name="username" autoComplete="username" inputMode="email" autoCapitalize="none"
-          autoFocus placeholder="nombre@petroil.com.mx" value={correo} onChange={(e) => setCorreo(e.target.value)} error={errores.correo} />
-        <PasswordField label="Contraseña" name="password" autoComplete="current-password" value={password}
-          onChange={(e) => setPassword(e.target.value)} error={errores.password} />
-        <FormError error={errorForm ?? error} />
-        <Button type="submit" variant="primary" className="h-11 w-full" loading={enviando}>Iniciar sesión</Button>
-      </form>
-      <p className="mt-3 text-center text-xs text-muted">
-        ¿Olvidaste tu contraseña o aún no tienes una? Pide a tu gerente o al administrador una contraseña temporal.
-      </p>
+    <Marco titulo="Gestión de proyectos DTI" subtitulo="Inicia sesión con tu cuenta corporativa de Petroil.">
+      <FormError error={error} />
+      <Button variant="primary" className="h-11 w-full" loading={enviando} icon={<LogIn className="size-4" />} onClick={() => void ir()}>
+        Entrar con tu cuenta de Petroil
+      </Button>
+      <p className="mt-3 text-center text-xs text-muted">Usa tu correo o tu número de empleado.</p>
       <p className="mt-8 flex items-center justify-center gap-1.5 text-xs text-muted">
         <ShieldCheck className="size-3.5" aria-hidden /> El acceso depende de tu rol en el Equipo.
       </p>
@@ -72,16 +49,16 @@ export default function Login() {
   )
 }
 
-/** Tras entrar con una contraseña temporal: hay que elegir una propia antes de usar la app (la API también lo exige). */
-export function CambiarPasswordTemporal() {
-  const { sesion, salir } = useAuth()
-  const [pendiente, setPendiente] = useState(false)
+/** La cuenta corporativa es válida pero no corresponde a nadie activo del Equipo. */
+export function SinAcceso() {
+  const { error, salir } = useAuth()
+  const mensaje = error instanceof Error ? error.message : 'No tienes acceso a este sistema.'
   return (
-    <Marco titulo="Crea tu contraseña" subtitulo={`Hola, ${sesion?.nombre.split(' ')[0] ?? ''}. Entraste con una contraseña temporal; elige una propia para continuar.`}>
-      <CambiarPasswordForm id="cambiar-temporal" onListo={() => {}} onPendiente={setPendiente} />
-      <Button type="submit" form="cambiar-temporal" variant="primary" className="mt-5 h-11 w-full" loading={pendiente}
-        icon={<KeyRound className="size-4" />}>Guardar y continuar</Button>
-      <Button variant="ghost" className="mt-2 w-full" icon={<LogOut className="size-4" />} onClick={() => void salir()}>Salir</Button>
+    <Marco titulo="Sin acceso" subtitulo="Tu cuenta de Petroil no está registrada en el Equipo de la DTI.">
+      <p className="rounded-lg border border-border bg-surface-2/40 p-3 text-sm text-fg">{mensaje}</p>
+      <Button variant="ghost" className="mt-5 w-full" icon={<LogOut className="size-4" />} onClick={() => void salir()}>
+        Salir y entrar con otra cuenta
+      </Button>
     </Marco>
   )
 }

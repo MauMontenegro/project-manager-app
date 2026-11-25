@@ -18,17 +18,19 @@ const MiPerfil = lazy(() => import('@/pages/MiPerfil'))
 const Equipo = lazy(() => import('@/pages/Equipo'))
 const PersonaDetalle = lazy(() => import('@/pages/PersonaDetalle'))
 const Login = lazy(() => import('@/pages/Login'))
-const CambiarPasswordTemporal = lazy(() => import('@/pages/Login').then((m) => ({ default: m.CambiarPasswordTemporal })))
+const SinAcceso = lazy(() => import('@/pages/Login').then((m) => ({ default: m.SinAcceso })))
 const Configuracion = lazy(() => import('@/pages/Configuracion'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
 
 export default function App() {
-  const { estado, sesion } = useAuth()
+  const { estado } = useAuth()
   if (estado === 'cargando') return <Spinner className="min-h-dvh" label="Verificando sesión…" />
   return (
     <Suspense fallback={<Spinner className="min-h-dvh" />}>
-      {estado === 'anonimo' ? <Login /> : sesion?.password_temporal ? <CambiarPasswordTemporal /> : (
+      {estado === 'anonimo' ? <Login /> : estado === 'sin_acceso' ? <SinAcceso /> : (
       <Routes>
+        {/* Regreso de Auth0: el proveedor ya canjeó el código y navega a donde estaba la persona. */}
+        <Route path="auth/callback" element={<Navigate to="/" replace />} />
         <Route element={<AppShell />}>
           <Route index element={<Dashboard />} />
           <Route path="proyectos" element={<Proyectos />} />
