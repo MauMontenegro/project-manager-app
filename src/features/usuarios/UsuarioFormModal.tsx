@@ -1,10 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Controller, useForm, type UseFormRegisterReturn } from 'react-hook-form'
 import {
-  Building, Check, CircleCheck, Circle, CodeXml, Crown, KeyRound, Mail, Plus, Server, Sparkles, UserRound, Workflow,
+  Building, Check, CircleCheck, Circle, CodeXml, Crown, Mail, Plus, Server, Sparkles, UserRound, Workflow,
 } from 'lucide-react'
 import { useCreatePuesto, useCreateUsuario, useProveedores, usePuestos, useSkills, useUpdateUsuario, useUsuarios } from '@/api/hooks'
-import { useAuth, usePermisos } from '@/auth/AuthProvider'
+import { usePermisos } from '@/auth/AuthProvider'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Field, SelectField, TextField } from '@/components/ui/Field'
@@ -13,7 +13,6 @@ import { Modal } from '@/components/ui/Modal'
 import { SkillChip, SkillsInput } from '@/components/ui/SkillsInput'
 import { useToast } from '@/components/ui/Toast'
 import { RecursoAvatar } from '@/features/equipo/RecursoAvatar'
-import { RestablecerPasswordModal } from '@/features/usuarios/PasswordModals'
 import { cn } from '@/lib/cn'
 import { emptyToNull } from '@/lib/format'
 import {
@@ -24,6 +23,7 @@ interface FormValues {
   tipo_recurso: TipoRecurso
   nombre: string
   correo: string
+  numero_empleado: string
   id_puesto: string
   departamento: Departamento | ''
   id_jefe: string
@@ -78,17 +78,12 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
   const personas = useUsuarios({ activo: true })
   const departamentos = DEPARTAMENTOS.filter((d) => permisos.gestionaDepartamento(d))
   const [descartar, setDescartar] = useState(false)
-  const { sesion } = useAuth()
-  // Dar acceso o restablecer la contraseña desde aquí: solo el Administrador, con las mismas condiciones que en la ficha.
-  const [password, setPassword] = useState(false)
-  const daAcceso = !!usuario && permisos.esAdmin && !!sesion?.auth_habilitada && usuario.activo && usuario.tipo_recurso !== 'Activo'
-    && !!usuario.correo && !permisos.esYo(usuario.id_usuario)
   const otroRef = useRef(false)
   const jefeTocado = useRef(editing)
 
   const defaults = (base?: Partial<FormValues>): FormValues => ({
     tipo_recurso: usuario?.tipo_recurso ?? 'Interno',
-    nombre: usuario?.nombre ?? '', correo: usuario?.correo ?? '',
+    nombre: usuario?.nombre ?? '', correo: usuario?.correo ?? '', numero_empleado: usuario?.numero_empleado ?? '',
     id_puesto: usuario?.id_puesto ? String(usuario.id_puesto) : '',
     departamento: usuario?.departamento ?? (departamentos.length === 1 ? departamentos[0] : ''),
     id_jefe: usuario?.id_jefe ? String(usuario.id_jefe) : '',
@@ -151,6 +146,7 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
       tipo_recurso: f.tipo_recurso,
       nombre: f.nombre.trim(),
       correo: fEsActivo ? null : f.correo.trim(),
+      numero_empleado: f.tipo_recurso === 'Interno' ? f.numero_empleado.trim() || null : null,
       id_puesto: fEsActivo || !f.id_puesto ? null : Number(f.id_puesto),
       departamento: f.departamento as Departamento,
       id_jefe: fEsActivo || !f.id_jefe ? null : Number(f.id_jefe),
@@ -193,11 +189,6 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
   ) : (
     <>
       <div className="flex items-center gap-3 sm:mr-auto">
-        {daAcceso && (
-          <Button icon={<KeyRound className="size-4" />} disabled={mutation.isPending} onClick={() => setPassword(true)}>
-            {usuario.tiene_password ? 'Restablecer contraseña' : 'Dar acceso'}
-          </Button>
-        )}
         <p className="hidden text-xs text-muted sm:block"><span className="text-danger">*</span> Obligatorio</p>
       </div>
       <div className={cn('grid gap-2 sm:flex', !editing && 'grid-cols-2')}>
@@ -237,7 +228,7 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
                 {...register('nombre', { validate: (x) => x.trim() !== '' || 'Obligatorio' })} />
               {!esActivo && (
                 <Field label="Correo" required error={errors.correo?.message}
-                  hint={v.tipo_recurso === 'Interno' ? 'Con este correo inicia sesión.' : undefined}>
+                  hint={v.tipo_recurso === 'Interno' ? 'Con este correo entra con su cuenta de Petroil.' : undefined}>
                   {({ id, describedBy, invalid }) => (
                     <ConIcono icon={<Mail className="size-4" />}>
                       <input id={id} type="email" aria-invalid={invalid} aria-describedby={describedBy} maxLength={150}
@@ -248,6 +239,12 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
                 </Field>
               )}
             </div>
+            {v.tipo_recurso === 'Interno' && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField label="Número de empleado" inputMode="numeric" maxLength={20} placeholder="Ej.: 1234"
+                  hint="Para reconocerla si entra con su número de empleado." {...register('numero_empleado')} />
+              </div>
+            )}
             {v.tipo_recurso === 'Externo' && (
               <div className="animate-fade-in grid gap-4 sm:grid-cols-2">
                 {/* key: remonta el select al llegar las opciones para mostrar el valor precargado. */}
@@ -418,7 +415,6 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
           proveedor={opcionesProveedor.find((p) => String(p.id_proveedor) === v.id_proveedor)?.nombre}
           costo={permisos.veCostos ? v.costo_hora : ''} pendientes={pendientes} />
       </div>
-      {password && daAcceso && <RestablecerPasswordModal u={usuario} onClose={() => setPassword(false)} />}
     </Modal>
   )
 }

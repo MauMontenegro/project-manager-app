@@ -103,6 +103,7 @@ export interface Usuario {
   nombre: string
   /** Nulo en activos. */
   correo: string | null
+  numero_empleado: string | null
   /** Nulos en personas registradas antes de existir puesto/departamento (y puesto en activos). */
   id_puesto: number | null
   departamento: Departamento | null
@@ -119,13 +120,12 @@ export interface Usuario {
   nombre_proveedor: string | null
   fecha_fin_contrato: string | null
   activo: boolean
-  /** Ya puede entrar con contraseña. */
-  tiene_password: boolean
 }
 export interface UsuarioCreate {
   tipo_recurso?: TipoRecurso
   nombre: string
   correo?: string | null
+  numero_empleado?: string | null
   id_puesto?: number | null
   departamento: Departamento
   id_jefe?: number | null
@@ -148,19 +148,10 @@ export interface Sesion {
   rol: Rol
   departamento: Departamento | null
   auth_habilitada: boolean
-  /** Entró con una contraseña temporal: debe cambiarla antes de usar la app. */
-  password_temporal: boolean
   /** El asistente de IA está configurado para esta sesión. */
   asistente_disponible: boolean
   /** «Ver como»: el Administrador que está viendo la plataforma como esta persona (solo lectura). */
   vista_de: string | null
-}
-
-export interface SesionToken {
-  access_token: string
-  token_type: 'bearer'
-  expira: string
-  password_temporal: boolean
 }
 
 export interface SkillCatalogo {

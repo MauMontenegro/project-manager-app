@@ -155,18 +155,6 @@ export const useUsuario = (id: number, enabled = true) =>
   useQuery({ queryKey: keys.usuario(id), queryFn: () => http.get<Usuario>(`/usuarios/${id}`), enabled })
 
 /** Ficha de quien inició sesión (solo si la sesión está ligada a una persona del Equipo). */
-/** Asigna una contraseña temporal (la indicada o una generada por la API) que la persona cambia al entrar. */
-export function useRestablecerPassword() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, nueva }: { id: number; nueva?: string }) =>
-      http.post<{ password_temporal: string }>(`/usuarios/${id}/password`, { nueva: nueva || null }),
-    onSuccess: () => Promise.all([
-      qc.invalidateQueries({ queryKey: ['usuarios'] }), qc.invalidateQueries({ queryKey: ['bitacora'] }),
-    ]),
-  })
-}
-
 export const usePerfil = (enabled: boolean) =>
   useQuery({ queryKey: ['usuarios', 'perfil'], queryFn: () => http.get<Usuario>('/perfil'), enabled })
 

@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarOff, FolderKanban, History, KeyRound, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, CalendarOff, FolderKanban, History, Pencil, Trash2 } from 'lucide-react'
 import {
   useAsignacionesPersona, useAusencias, useBitacoraPersona, useCapacidad, useDeleteAusencia, useProyectos, usePuestos,
   useUsuario, useUsuarios,
 } from '@/api/hooks'
-import { useAuth, usePermisos } from '@/auth/AuthProvider'
+import { usePermisos } from '@/auth/AuthProvider'
 import { Badge, EstadoBadge } from '@/components/ui/Badge'
 import { Button, IconButton } from '@/components/ui/Button'
 import { EmptyState, ErrorState, Skeleton, Spinner } from '@/components/ui/Feedback'
@@ -16,7 +16,6 @@ import { UtilizacionBar } from '@/components/ui/Utilizacion'
 import { RecursoAvatar } from '@/features/equipo/RecursoAvatar'
 import { AusenciaFormModal } from '@/features/usuarios/AusenciaFormModal'
 import { MisTareasCard } from '@/features/usuarios/MisTareasCard'
-import { CambiarPasswordModal, RestablecerPasswordModal } from '@/features/usuarios/PasswordModals'
 import { PerfilFormModal } from '@/features/usuarios/PerfilFormModal'
 import { UsuarioFormModal } from '@/features/usuarios/UsuarioFormModal'
 import { cn } from '@/lib/cn'
@@ -41,8 +40,6 @@ export function Ficha({ u, perfil }: { u: Usuario; perfil?: boolean }) {
   const [editing, setEditing] = useState(false)
   const [editandoPerfil, setEditandoPerfil] = useState(false)
   const [ausencia, setAusencia] = useState(false)
-  const [password, setPassword] = useState(false)
-  const { sesion } = useAuth()
   const puestos = usePuestos()
   const capacidad = useCapacidad({ id_usuario: u.id_usuario, semanas: 12, desde: lunesISO() })
   const asignaciones = useAsignacionesPersona(u.id_usuario)
@@ -51,9 +48,6 @@ export function Ficha({ u, perfil }: { u: Usuario; perfil?: boolean }) {
   // La cuenta de un Administrador solo la toca otro Administrador.
   const editable = permisos.gestionaDepartamento(u.departamento) && (permisos.esAdmin || u.rol !== 'Administrador')
   const gestionaAusencias = editable || permisos.esYo(u.id_usuario)
-  // Contraseñas: solo con inicio de sesión habilitado y para personas activas con correo (no activos no humanos).
-  const accede = !!sesion?.auth_habilitada && u.activo && u.tipo_recurso !== 'Activo' && !!u.correo
-  const restablecePassword = accede && !perfil && !permisos.esYo(u.id_usuario)
     && (permisos.esAdmin || (permisos.gestionaEquipo && !permisos.alcanceTotal && editable
       && u.rol !== 'Director' && u.rol !== 'Gerente'))
 
@@ -69,10 +63,6 @@ export function Ficha({ u, perfil }: { u: Usuario; perfil?: boolean }) {
         description={[puesto, u.departamento].filter(Boolean).join(' · ') || u.tipo_recurso}
         actions={<>
           {gestionaAusencias && u.activo && <Button icon={<CalendarOff className="size-4" />} onClick={() => setAusencia(true)}>Registrar ausencia</Button>}
-          {perfil && accede && <Button icon={<KeyRound className="size-4" />} onClick={() => setPassword(true)}>Cambiar contraseña</Button>}
-          {restablecePassword && (
-            <Button icon={<KeyRound className="size-4" />} onClick={() => setPassword(true)}>{u.tiene_password ? 'Restablecer contraseña' : 'Dar acceso'}</Button>
-          )}
           {perfil
             ? <Button variant="primary" icon={<Pencil className="size-4" />} onClick={() => setEditandoPerfil(true)}>Editar mi perfil</Button>
             : editable && <Button variant="primary" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Editar</Button>}
@@ -87,11 +77,11 @@ export function Ficha({ u, perfil }: { u: Usuario; perfil?: boolean }) {
             <Badge tone={u.tipo_recurso === 'Interno' ? 'info' : u.tipo_recurso === 'Externo' ? 'warn' : 'neutral'}>{u.tipo_recurso}</Badge>
             {u.tipo_recurso !== 'Activo' && <Badge>{u.rol}</Badge>}
             {u.activo ? <Badge tone="ok" dot>Activo</Badge> : <Badge dot>Inactivo</Badge>}
-            {accede && !u.tiene_password && <Badge tone="warn">Sin contraseña</Badge>}
             {contratoPorVencer && <Badge tone="danger">Contrato vence {formatDate(u.fecha_fin_contrato)}</Badge>}
           </div>
           <p className="mt-1.5 truncate text-sm text-muted">
             {u.correo ?? 'Sin correo'}
+            {u.numero_empleado && <> · Empleado {u.numero_empleado}</>}
             {u.id_jefe && jefe.data && <> · Reporta a <Link to={`/equipo/${jefe.data.id_usuario}`} className="text-fg hover:text-brand hover:underline">{jefe.data.nombre}</Link></>}
           </p>
         </div>
@@ -156,9 +146,6 @@ export function Ficha({ u, perfil }: { u: Usuario; perfil?: boolean }) {
 
       {editing && <UsuarioFormModal usuario={u} onClose={() => setEditing(false)} />}
       {editandoPerfil && <PerfilFormModal usuario={u} onClose={() => setEditandoPerfil(false)} />}
-      {password && (perfil
-        ? <CambiarPasswordModal onClose={() => setPassword(false)} />
-        : <RestablecerPasswordModal u={u} onClose={() => setPassword(false)} />)}
       {ausencia && <AusenciaFormModal idUsuario={u.id_usuario} nombre={u.nombre} onClose={() => setAusencia(false)} />}
     </>
   )
@@ -345,7 +332,7 @@ function AusenciasCard({ id, editable }: { id: number; editable: boolean }) {
 }
 
 const ETIQUETAS: Record<string, string> = {
-  tipo_recurso: 'Tipo', nombre: 'Nombre', correo: 'Correo', id_puesto: 'Puesto', departamento: 'Departamento', id_jefe: 'Jefe',
+  tipo_recurso: 'Tipo', nombre: 'Nombre', correo: 'Correo', numero_empleado: 'Número de empleado', id_puesto: 'Puesto', departamento: 'Departamento', id_jefe: 'Jefe',
   rol: 'Rol', capacidad_horas_semanales: 'Capacidad', porcentaje_proyectos: 'Dedicación', costo_hora: 'Costo/h',
   proveedor: 'Proveedor', id_proveedor: 'Proveedor', fecha_fin_contrato: 'Fin de contrato', activo: 'Activo', skills: 'Skills',
 }
