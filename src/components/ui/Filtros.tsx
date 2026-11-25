@@ -47,18 +47,82 @@ export function FiltroMenu({ etiqueta, icono, value, opciones, onChange, buscar 
   )
 }
 
-/** Filtro de varios valores (cumple con cualquiera): «Departamentos: Procesos, Infraestructura ×». */
-export function FiltroMultiple({ etiqueta, icono, value, opciones, onChange }: {
+/** Casillas de un filtro de varios valores; con `todas`, una primera casilla que equivale a no filtrar. Con `unico`,
+ * botones de opción: se elige uno solo. */
+function ListaMultiple({ etiqueta, value, opciones, onChange, todas, unico = false }: {
+  etiqueta: string; value: string[]; opciones: Opcion<string>[]; onChange: (v: string[]) => void; todas?: string; unico?: boolean
+}) {
+  const alternar = (v: string) => onChange(unico ? [v] : value.includes(v) ? value.filter((x) => x !== v) : [...value, v])
+  const casilla = 'flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-surface-2'
+  const tipo = unico ? 'radio' : 'checkbox'
+  return (
+    <>
+      <div role="group" aria-label={etiqueta} className="max-h-80 overflow-y-auto p-1">
+        {todas && (
+          <label className={casilla}>
+            <input type={tipo} name={etiqueta} className="size-4 accent-[var(--brand)]" checked={!value.length} onChange={() => onChange([])} />
+            <span className="min-w-0 flex-1 truncate">{todas}</span>
+          </label>
+        )}
+        {opciones.map((o) => (
+          <label key={o.valor} className={casilla}>
+            <input type={tipo} name={etiqueta} className="size-4 accent-[var(--brand)]" checked={value.includes(o.valor)} onChange={() => alternar(o.valor)} />
+            <span className="min-w-0 flex-1">
+              {o.contenido ?? <span className="block truncate">{o.label}</span>}
+              {o.ayuda && <span className="block truncate text-xs text-muted">{o.ayuda}</span>}
+            </span>
+          </label>
+        ))}
+      </div>
+      {!unico && <p className="border-t border-border px-3 py-2 text-xs text-muted">Muestra los que tengan cualquiera de los elegidos.</p>}
+    </>
+  )
+}
+
+/** Filtro en el encabezado de una columna: el nombre de la columna abre las casillas; con algo elegido se marca en
+ * el color de marca con cuántos van. `filtro`: qué filtra, si no es lo que dice la columna (p. ej. la columna
+ * «Solicitud» filtra por empresa); se muestra como título de la lista. */
+export function FiltroColumna({ etiqueta, filtro, value, opciones, onChange, todas, unico }: {
+  etiqueta: string; filtro?: string; value: string[]; opciones: Opcion<string>[]; onChange: (v: string[]) => void
+  todas?: string; unico?: boolean
+}) {
+  const [ancla, setAncla] = useState<HTMLElement | null>(null)
+  const activo = value.length > 0
+  const nombre = filtro ?? etiqueta
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" aria-expanded={!!ancla}
+        aria-label={activo ? `${nombre}: ${opciones.filter((o) => value.includes(o.valor)).map((o) => o.label).join(', ')}. Cambiar filtro` : `Filtrar por ${nombre.toLowerCase()}`}
+        onClick={(e) => setAncla(ancla ? null : e.currentTarget)}
+        className={cn('-mx-1 inline-flex items-center gap-1 rounded px-1 hover:text-fg focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none',
+          activo && 'text-brand hover:text-brand')}>
+        {etiqueta}
+        {activo && !unico && <span className="tabular-nums">({value.length})</span>}
+        <ChevronDown className="size-3.5" aria-hidden />
+      </button>
+      {ancla && (
+        <Popover anchor={ancla} onClose={() => setAncla(null)} label={nombre} width={260}>
+          {filtro && <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted">{filtro}</p>}
+          <ListaMultiple etiqueta={nombre} value={value} opciones={opciones} onChange={onChange} todas={todas} unico={unico} />
+        </Popover>
+      )}
+    </>
+  )
+}
+
+/** Filtro de varios valores (cumple con cualquiera): «Departamentos: Procesos, Infraestructura ×». Con `todas`, la
+ * primera opción («Todas», «Todos»…) equivale a no filtrar. */
+export function FiltroMultiple({ etiqueta, icono, value, opciones, onChange, todas }: {
   etiqueta: string
   icono?: ReactNode
   value: string[]
   opciones: Opcion<string>[]
   onChange: (v: string[]) => void
+  todas?: string
 }) {
   const [ancla, setAncla] = useState<HTMLElement | null>(null)
   const elegidas = opciones.filter((o) => value.includes(o.valor))
   const activo = elegidas.length > 0
-  const alternar = (v: string) => onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v])
   return (
     <span className={cn(clasesFiltro(activo), 'p-0')}>
       <button type="button" aria-haspopup="dialog" aria-expanded={!!ancla}
@@ -78,18 +142,7 @@ export function FiltroMultiple({ etiqueta, icono, value, opciones, onChange }: {
       )}
       {ancla && (
         <Popover anchor={ancla} onClose={() => setAncla(null)} label={etiqueta} width={260}>
-          <div role="group" aria-label={etiqueta} className="p-1">
-            {opciones.map((o) => (
-              <label key={o.valor} className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-surface-2">
-                <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={value.includes(o.valor)} onChange={() => alternar(o.valor)} />
-                <span className="min-w-0 flex-1">
-                  {o.contenido ?? <span className="block truncate">{o.label}</span>}
-                  {o.ayuda && <span className="block truncate text-xs text-muted">{o.ayuda}</span>}
-                </span>
-              </label>
-            ))}
-          </div>
-          <p className="border-t border-border px-3 py-2 text-xs text-muted">Muestra los que tengan cualquiera de los elegidos.</p>
+          <ListaMultiple etiqueta={etiqueta} value={value} opciones={opciones} onChange={onChange} todas={todas} />
         </Popover>
       )}
     </span>

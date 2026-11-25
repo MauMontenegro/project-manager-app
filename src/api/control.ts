@@ -5,7 +5,7 @@ import type {
   BusinessCase, BusinessCaseIn, Beneficios, Cambio, CambioIn, CapacidadDepartamento, Cierre, FlujoCaja, Gasto, GastoIn,
   Leccion, LeccionIn, LineaBase, LineasBase, MaterializarIn, Presupuesto, PresupuestoIn, Pronostico, RegistroHoras,
   ReporteEstatus, ReporteEstatusIn, ResumenHoras, Riesgo, RiesgoIn, SemanaHoras, SemanaHorasIn, Solicitud, SolicitudIn, SolicitudUpdate,
-  ValorGanado,
+  TipoProyecto, ValorGanado,
 } from '@/types/api'
 
 export const keysControl = {
@@ -255,6 +255,28 @@ export function useEliminarLeccion() {
 }
 
 // ---------- Portafolio ----------
+/** Catálogo de tipos de proyecto (Configuración); cada uno trae cuántas solicitudes lo usan. */
+export function useTiposProyecto() {
+  return useQuery({ queryKey: ['tipos-proyecto'], queryFn: () => http.get<TipoProyecto[]>('/tipos-proyecto'), staleTime: 5 * 60_000 })
+}
+
+export function useGuardarTipoProyecto() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, nombre }: { id?: number; nombre: string }) =>
+      id ? http.patch<TipoProyecto>(`/tipos-proyecto/${id}`, { nombre }) : http.post<TipoProyecto>('/tipos-proyecto', { nombre }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tipos-proyecto'] }),
+  })
+}
+
+export function useEliminarTipoProyecto() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => http.delete(`/tipos-proyecto/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tipos-proyecto'] }),
+  })
+}
+
 export function useDemanda() {
   return useQuery({ queryKey: keysControl.demanda, queryFn: () => http.get<Solicitud[]>('/demanda') })
 }
@@ -268,6 +290,33 @@ export function useGuardarSolicitud() {
       qc.invalidateQueries({ queryKey: ['demanda'] }); qc.invalidateQueries({ queryKey: ['portafolio'] })
       qc.invalidateQueries({ queryKey: ['notificaciones'] })
     },
+  })
+}
+
+/** Solo quien la registró: el borrador llega a los evaluadores y ya no lo edita. */
+export function useEnviarSolicitud() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id_solicitud: number) => http.post<Solicitud>(`/demanda/${id_solicitud}/enviar`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['demanda'] }),
+  })
+}
+
+/** Gerentes, Director y Administrador al abrirla: si nadie la había abierto, pasa a «En Análisis». */
+export function useRevisarSolicitud() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id_solicitud: number) => http.post<Solicitud>(`/demanda/${id_solicitud}/revisar`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['demanda'] }); qc.invalidateQueries({ queryKey: ['portafolio'] }) },
+  })
+}
+
+/** Solo quien la registró y mientras es borrador: se borra con sus adjuntos. */
+export function useEliminarBorrador() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id_solicitud: number) => http.delete(`/demanda/${id_solicitud}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['demanda'] }),
   })
 }
 

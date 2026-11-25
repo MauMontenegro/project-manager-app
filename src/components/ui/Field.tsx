@@ -52,15 +52,26 @@ export const TextField = forwardRef<HTMLInputElement, Common & InputHTMLAttribut
   },
 )
 
-export const TextArea = forwardRef<HTMLTextAreaElement, Common & TextareaHTMLAttributes<HTMLTextAreaElement>>(
-  function TextArea({ label, error, hint, fieldClassName, className, required, rows = 3, ...rest }, ref) {
+export const TextArea = forwardRef<HTMLTextAreaElement, Common & TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  /** Control dentro del campo, en su esquina inferior derecha (p. ej. el botón de IA); el texto le deja espacio. */
+  adorno?: ReactNode
+  /** Debajo del campo, antes de la ayuda (p. ej. la propuesta de la IA). */
+  debajo?: ReactNode
+}>(
+  function TextArea({ label, error, hint, fieldClassName, className, required, rows = 3, adorno, debajo, ...rest }, ref) {
     return (
       <Field label={label} error={error} hint={hint} required={required} className={fieldClassName}>
         {({ id, describedBy, invalid }) => (
-          <textarea
-            ref={ref} id={id} rows={rows} aria-invalid={invalid} aria-describedby={describedBy}
-            className={cn(control, 'resize-y px-3 py-2', className)} {...rest}
-          />
+          <>
+            <div className="relative">
+              <textarea
+                ref={ref} id={id} rows={rows} aria-invalid={invalid} aria-describedby={describedBy}
+                className={cn(control, 'block resize-y px-3 py-2', !!adorno && 'pb-12', className)} {...rest}
+              />
+              {adorno && <div className="absolute right-2 bottom-2">{adorno}</div>}
+            </div>
+            {debajo}
+          </>
         )}
       </Field>
     )

@@ -138,6 +138,49 @@ a { text-underline-offset: 3px; }
 .animate-pop-in { animation: pop-in 0.18s ease-out; }
 .animate-slide-in { animation: slide-in 0.2s ease-out; }
 
+/* IA asistida: pastilla dentro del campo con un borde cónico en tonos del acento que gira al pasar el cursor y,
+   más rápido, mientras redacta. La propuesta entra enfocándose desde un desenfoque. */
+@property --ia-angulo {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes ia-girar { to { --ia-angulo: 360deg; } }
+@keyframes ia-latir { 50% { opacity: 0.45; transform: scale(0.86); } }
+@keyframes ia-revelar {
+  from { opacity: 0; filter: blur(6px); transform: translateY(4px); }
+  to { opacity: 1; filter: none; transform: none; }
+}
+.ia-chip {
+  position: relative;
+  background: color-mix(in oklab, var(--surface) 88%, transparent);
+  backdrop-filter: blur(6px);
+  transition: box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.15s;
+}
+.ia-chip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--ia-angulo),
+    color-mix(in oklab, var(--brand) 22%, transparent),
+    var(--brand) 25%,
+    color-mix(in oklab, var(--brand) 45%, white) 40%,
+    color-mix(in oklab, var(--brand) 22%, transparent) 65%
+  );
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.ia-chip:hover:not(:disabled)::before { animation: ia-girar 3.2s linear infinite; }
+.ia-chip:hover:not(:disabled),
+.ia-chip[aria-busy='true'] { box-shadow: 0 4px 14px -6px color-mix(in oklab, var(--brand) 55%, transparent); }
+.ia-chip[aria-busy='true']::before { animation: ia-girar 1.1s linear infinite; }
+.ia-chip[aria-busy='true'] .ia-icono { animation: ia-latir 1.1s ease-in-out infinite; }
+.ia-chip:disabled:not([aria-busy='true'])::before { opacity: 0.35; }
+.animate-ia-revelar { animation: ia-revelar 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

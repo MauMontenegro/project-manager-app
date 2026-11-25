@@ -1,10 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Controller, useForm, type UseFormRegisterReturn } from 'react-hook-form'
 import {
-  Building, Check, CircleCheck, Circle, CodeXml, Crown, Mail, Plus, Server, Sparkles, UserRound, Workflow,
+  Building, Check, CircleCheck, Circle, CodeXml, Crown, KeyRound, Mail, Plus, Server, Sparkles, UserRound, Workflow,
 } from 'lucide-react'
 import { useCreatePuesto, useCreateUsuario, useProveedores, usePuestos, useSkills, useUpdateUsuario, useUsuarios } from '@/api/hooks'
-import { usePermisos } from '@/auth/AuthProvider'
+import { useAuth, usePermisos } from '@/auth/AuthProvider'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Field, SelectField, TextField } from '@/components/ui/Field'
@@ -13,6 +13,7 @@ import { Modal } from '@/components/ui/Modal'
 import { SkillChip, SkillsInput } from '@/components/ui/SkillsInput'
 import { useToast } from '@/components/ui/Toast'
 import { RecursoAvatar } from '@/features/equipo/RecursoAvatar'
+import { RestablecerPasswordModal } from '@/features/usuarios/PasswordModals'
 import { cn } from '@/lib/cn'
 import { emptyToNull } from '@/lib/format'
 import {
@@ -77,6 +78,11 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
   const personas = useUsuarios({ activo: true })
   const departamentos = DEPARTAMENTOS.filter((d) => permisos.gestionaDepartamento(d))
   const [descartar, setDescartar] = useState(false)
+  const { sesion } = useAuth()
+  // Dar acceso o restablecer la contraseña desde aquí: solo el Administrador, con las mismas condiciones que en la ficha.
+  const [password, setPassword] = useState(false)
+  const daAcceso = !!usuario && permisos.esAdmin && !!sesion?.auth_habilitada && usuario.activo && usuario.tipo_recurso !== 'Activo'
+    && !!usuario.correo && !permisos.esYo(usuario.id_usuario)
   const otroRef = useRef(false)
   const jefeTocado = useRef(editing)
 
@@ -186,7 +192,14 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
     </>
   ) : (
     <>
-      <p className="hidden text-xs text-muted sm:mr-auto sm:block sm:self-center"><span className="text-danger">*</span> Obligatorio</p>
+      <div className="flex items-center gap-3 sm:mr-auto">
+        {daAcceso && (
+          <Button icon={<KeyRound className="size-4" />} disabled={mutation.isPending} onClick={() => setPassword(true)}>
+            {usuario.tiene_password ? 'Restablecer contraseña' : 'Dar acceso'}
+          </Button>
+        )}
+        <p className="hidden text-xs text-muted sm:block"><span className="text-danger">*</span> Obligatorio</p>
+      </div>
       <div className={cn('grid gap-2 sm:flex', !editing && 'grid-cols-2')}>
         <Button onClick={cerrar} disabled={mutation.isPending}>Cancelar</Button>
         {!editing && (
@@ -405,6 +418,7 @@ export function UsuarioFormModal({ usuario, onClose }: { usuario?: Usuario; onCl
           proveedor={opcionesProveedor.find((p) => String(p.id_proveedor) === v.id_proveedor)?.nombre}
           costo={permisos.veCostos ? v.costo_hora : ''} pendientes={pendientes} />
       </div>
+      {password && daAcceso && <RestablecerPasswordModal u={usuario} onClose={() => setPassword(false)} />}
     </Modal>
   )
 }

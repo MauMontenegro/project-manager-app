@@ -10,7 +10,9 @@ import { CatalogoOrganizacion } from '@/features/configuracion/CatalogoOrganizac
 import { CatalogoProveedores } from '@/features/configuracion/CatalogoProveedores'
 import { CatalogoPuestosSkills } from '@/features/configuracion/CatalogoPuestosSkills'
 import { CatalogoEtiquetas } from '@/features/configuracion/CatalogoEtiquetas'
+import { CatalogoTiposProyecto } from '@/features/configuracion/CatalogoTiposProyecto'
 import { ConfiguracionPlantillas } from '@/features/configuracion/Plantillas'
+import { PromptsIA } from '@/features/configuracion/PromptsIA'
 import { DEPARTAMENTOS_PROYECTO, type AmbitoPlantilla } from '@/types/api'
 
 type Seccion = { id: string; label: string; descripcion: string; departamento?: AmbitoPlantilla }
@@ -34,19 +36,25 @@ const GRUPOS: Array<{ id: string; label: string; secciones: Seccion[] }> = [
   },
   {
     id: 'catalogos', label: 'Catálogos', secciones: [
-      { id: 'etiquetas', label: 'Etiquetas', descripcion: 'Tipos de proyecto de cada departamento, para clasificarlos y filtrarlos.' },
+      { id: 'tipos', label: 'Tipos de proyecto', descripcion: 'Con qué tipo se clasifica cada solicitud al analizarla: sistema nuevo, mejora, integración...' },
+      { id: 'etiquetas', label: 'Etiquetas', descripcion: 'Etiquetas de cada departamento, para clasificar y filtrar sus proyectos.' },
       { id: 'organizacion', label: 'Organización', descripcion: 'Empresas y áreas: la base para registrar proyectos, su impacto y sus Product Owners externos.' },
       { id: 'proveedores', label: 'Proveedores', descripcion: 'Empresas externas que participan en proyectos con un contrato y a las que pertenecen los recursos externos del Equipo.' },
       { id: 'puestos', label: 'Puestos y skills', descripcion: 'Catálogos del Equipo: el puesto de cada persona y sus skills.' },
     ],
   },
+  {
+    id: 'ia', label: 'Inteligencia artificial', secciones: [
+      { id: 'prompts', label: 'Prompts', descripcion: 'Instrucciones que recibe el modelo en cada uso de la IA asistida de la plataforma. Solo el Administrador las cambia.' },
+    ],
+  },
 ]
 
-/** Configuración y catálogos: calendario laboral (solo Administrador); plantillas de fases por departamento y de
+/** Configuración y catálogos: calendario laboral (solo Administrador); prompts de la IA (solo Administrador); plantillas de fases por departamento y de
  * conjuntos (las de un departamento las edita su Gerente o el Administrador; los demás Gerentes las consultan); y los
- * catálogos de etiquetas, organización, proveedores, puestos y skills. */
+ * catálogos de tipos de proyecto, etiquetas, organización, proveedores, puestos y skills. */
 export default function Configuracion() {
-  const { alcanceTotal, gestionaEquipo, gestionaDepartamentoProyecto } = usePermisos()
+  const { esAdmin, alcanceTotal, gestionaEquipo, gestionaDepartamentoProyecto } = usePermisos()
   const { sesion } = useAuth()
   const [params, setParams] = useSearchParams()
   if (!gestionaEquipo) {
@@ -57,7 +65,7 @@ export default function Configuracion() {
       </>
     )
   }
-  const grupos = GRUPOS.filter((g) => g.id !== 'general' || alcanceTotal)
+  const grupos = GRUPOS.filter((g) => (g.id !== 'general' || alcanceTotal) && (g.id !== 'ia' || esAdmin))
   const todas = grupos.flatMap((g) => g.secciones)
   const propia = todas.find((s) => s.departamento === sesion?.departamento)
   const seccion = todas.find((s) => s.id === params.get('seccion')) ?? propia ?? todas[0]
@@ -89,9 +97,11 @@ export default function Configuracion() {
           ? <ConfiguracionPlantillas key={seccion.id} departamento={seccion.departamento}
               editable={seccion.departamento === 'General' ? gestionaEquipo : gestionaDepartamentoProyecto(seccion.departamento)} />
           : seccion.id === 'etiquetas' ? <CatalogoEtiquetas propio={sesion?.departamento} editable={gestionaDepartamentoProyecto} />
+          : seccion.id === 'tipos' ? <CatalogoTiposProyecto />
           : seccion.id === 'organizacion' ? <CatalogoOrganizacion />
           : seccion.id === 'proveedores' ? <CatalogoProveedores />
           : seccion.id === 'puestos' ? <CatalogoPuestosSkills />
+          : seccion.id === 'prompts' ? <PromptsIA />
           : <CalendarioLaboral />}
       </div>
     </>

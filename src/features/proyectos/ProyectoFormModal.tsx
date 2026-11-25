@@ -111,7 +111,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
         nivel_impacto: e.nivel_impacto,
         notas_impacto: e.notas_impacto ?? '',
       })) ?? (solicitud ? [{ id_empresa: String(solicitud.id_empresa), id_area: String(solicitud.id_area), nivel_impacto: 'Medio', notas_impacto: '' }] : []),
-      deptos: solicitud?.departamento ? [solicitud.departamento] : [],
+      deptos: solicitud?.departamentos ?? [],
       lideres: {},
       plantillas: {},
       departamento: proyecto?.departamento ?? '',

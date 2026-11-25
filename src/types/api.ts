@@ -1423,19 +1423,26 @@ export type TipoLeccion = (typeof TIPOS_LECCION)[number]
 export interface LeccionIn { tipo: TipoLeccion; categoria: CategoriaRiesgo; descripcion: string; recomendacion?: string | null }
 export interface Leccion extends LeccionIn { id_leccion: number; id_proyecto: number; autor_nombre: string; fecha: string; recomendacion: string | null }
 
-export const ESTADOS_DEMANDA = ['Solicitado', 'Analizado', 'Priorizado', 'Esperando Capacidad', 'Planeado', 'En Ejecución', 'Rechazado', 'Retirada'] as const
+/** Los asigna el sistema: al enviarla, al abrirla un evaluador (`En Análisis`), al aprobarla, rechazarla o retirarla. */
+export const ESTADOS_DEMANDA = ['Borrador', 'Solicitado', 'En Análisis', 'En Ejecución', 'Rechazado', 'Retirada'] as const
 export type EstadoDemanda = (typeof ESTADOS_DEMANDA)[number]
 export interface SolicitudIn {
   titulo: string; descripcion_necesidad: string; id_empresa: number; id_area: number
-  departamento?: DepartamentoProyecto | null; horas_estimadas?: number | null; fecha_deseada?: string | null
+  departamentos?: DepartamentoProyecto[]; horas_estimadas?: number | null; fecha_deseada?: string | null
   beneficio_anual_estimado?: number | null
   valor_negocio?: number | null; urgencia?: number | null; riesgo_no_hacer?: number | null; alineacion_estrategica?: number | null
   notas_analisis?: string | null
 }
-export interface SolicitudUpdate extends Partial<SolicitudIn> { estado_demanda?: EstadoDemanda }
+export interface SolicitudUpdate extends Partial<SolicitudIn> { estado_demanda?: EstadoDemanda; id_tipo_proyecto?: number | null }
+/** Catálogo de Configuración con el que quien evalúa clasifica una solicitud. */
+export interface TipoProyecto { id_tipo_proyecto: number; nombre: string; solicitudes: number }
 export interface Solicitud {
   id_solicitud: number; titulo: string; descripcion_necesidad: string; id_usuario_solicitante: number
-  id_empresa: number; id_area: number; departamento: DepartamentoProyecto | null; horas_estimadas: Decimal | null
+  id_empresa: number; id_area: number
+  /** Departamentos DTI que la atenderían; las horas estimadas son el total entre todos. */
+  departamentos: DepartamentoProyecto[]; id_tipo_proyecto: number | null
+  /** Ya no se captura: el esfuerzo se estima al planear el proyecto. */
+  horas_estimadas: Decimal | null
   fecha_deseada: string | null; beneficio_anual_estimado: Decimal | null
   valor_negocio: number | null; urgencia: number | null; riesgo_no_hacer: number | null; alineacion_estrategica: number | null
   /** 0–100; nulo si falta algún criterio. */
@@ -1454,4 +1461,14 @@ export interface CapacidadDepartamento {
   departamento: DepartamentoProyecto
   personas: number
   meses: Array<{ mes: string; capacidad: Decimal; comprometido: Decimal; demanda: Decimal }>
+}
+
+// ---------- IA asistida ----------
+export interface EstadoIA { habilitada: boolean }
+export interface RedactarSolicitudIn { titulo: string; descripcion: string; id_empresa?: number | null; id_area?: number | null }
+/** Propuesta de la IA: no se guarda; la persona decide si la usa. */
+export interface RedaccionSolicitud { texto: string; faltantes: string[] }
+export interface PromptIA {
+  clave: string; modulo: string; nombre: string; uso: string; instrucciones: string; original: string; personalizado: boolean
+  fecha_actualizacion: string | null; actualizado_por: string | null
 }

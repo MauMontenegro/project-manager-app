@@ -161,7 +161,7 @@ export function Documentos({ idProyecto, idSolicitud, idTarea, puedeSubir, cerra
   )
 }
 
-function validar(archivo: File, cfg: DocumentoConfig): string | null {
+export function validar(archivo: File, cfg: DocumentoConfig): string | null {
   const ext = archivo.name.includes('.') ? archivo.name.split('.').pop()!.toLowerCase() : ''
   if (!cfg.extensiones.includes(ext)) return `«${archivo.name}»: tipo de archivo no permitido`
   if (archivo.size === 0) return `«${archivo.name}» está vacío`
