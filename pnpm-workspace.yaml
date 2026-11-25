@@ -1,2 +1,4 @@
+allowBuilds:
+  browser-tabs-lock: false
 minimumReleaseAgeExclude:
   - vite@8.3.3
