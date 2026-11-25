@@ -8,6 +8,8 @@ import type { Departamento, ProyectoBase, Sesion } from '@/types/api'
 import { guardarVerComo, leerVerComo } from './sesionLocal'
 
 const AUTH_ENABLED = import.meta.env.VITE_AUTH_ENABLED === 'true'
+/** Errores de Auth0 al renovar el token que significan «hay que volver a entrar». */
+const SESION_PERDIDA = new Set(['login_required', 'missing_refresh_token', 'invalid_grant', 'consent_required'])
 
 type Estado = 'cargando' | 'anonimo' | 'sin_acceso' | 'autenticado'
 
@@ -68,15 +70,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const verComoRef = useRef<number | null>(null)
   const [verComo, setVerComoState] = useState<number | null>(() => (verComoRef.current = leerVerComo()))
 
+  const perderSesion = useCallback(() => {
+    setRechazada(true)
+    qc.clear()
+  }, [qc])
+
   // Se registra antes de la primera petición (en el render inicial), no en un efecto.
   useState(() => configureAuth({
-    getToken: async () => (AUTH_ENABLED && auth0Ref.current.isAuthenticated ? (await auth0Ref.current.getAccessTokenSilently()) ?? null : null),
+    getToken: async () => {
+      if (!AUTH_ENABLED || !auth0Ref.current.isAuthenticated) return null
+      try {
+        return (await auth0Ref.current.getAccessTokenSilently()) ?? null
+      } catch (e) {
+        // Auth0 ya no puede renovar el token (se revocó o venció el de refresco): es una sesión perdida, no un error
+        // de cada pantalla.
+        if (SESION_PERDIDA.has((e as { error?: string }).error ?? '')) perderSesion()
+        throw e
+      }
+    },
     getVerComo: () => verComoRef.current,
     onUnauthorized: () => {
-      if (AUTH_ENABLED && auth0Ref.current.isAuthenticated) {
-        setRechazada(true)
-        qc.clear()
-      }
+      if (AUTH_ENABLED && auth0Ref.current.isAuthenticated) perderSesion()
     },
   }))
 
