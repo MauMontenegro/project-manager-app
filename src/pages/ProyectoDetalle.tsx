@@ -27,6 +27,7 @@ import { BloqueoFormModal } from '@/features/bloqueos/BloqueoFormModal'
 import { BloqueosTable } from '@/features/bloqueos/BloqueosTable'
 import { PanelBloqueos } from '@/features/bloqueos/PanelBloqueos'
 import { CambiarEstadoModal } from '@/features/proyectos/CambiarEstadoModal'
+import { FlujoFases } from '@/features/proyectos/FlujoFases'
 import { ProyectoFormModal } from '@/features/proyectos/ProyectoFormModal'
 import { EtapaFormModal } from '@/features/etapas/EtapaFormModal'
 import { BitacoraTab, NotasTab } from '@/features/historial/HistorialProyecto'
@@ -532,10 +533,13 @@ function AgregarDepartamentoModal({ p, opciones, onClose }: {
         <SelectField label="Departamento" required value={departamento} onChange={(e) => { setDepartamento(e.target.value as DepartamentoProyecto); setPlantilla('') }}>
           {opciones.map((d) => <option key={d}>{d}</option>)}
         </SelectField>
-        <SelectField label="Plantilla de fases" value={String(elegida?.id_plantilla_proyecto ?? '')} onChange={(e) => setPlantilla(e.target.value)}
-          disabled={!plantillas.data} hint={elegida && `${elegida.etapas.length} fases: ${elegida.etapas.map((e) => e.nombre).join(' → ')}`}>
-          {plantillas.data?.map((x) => <option key={x.id_plantilla_proyecto} value={x.id_plantilla_proyecto}>{x.nombre}{x.es_base ? ' (base)' : ''}</option>)}
-        </SelectField>
+        <div className="space-y-2">
+          <SelectField label="Flujo del Proyecto" value={String(elegida?.id_plantilla_proyecto ?? '')} onChange={(e) => setPlantilla(e.target.value)}
+            disabled={!plantillas.data}>
+            {plantillas.data?.map((x) => <option key={x.id_plantilla_proyecto} value={x.id_plantilla_proyecto}>{x.nombre}{x.es_base ? ' (base)' : ''}</option>)}
+          </SelectField>
+          {elegida && <FlujoFases etapas={elegida.etapas} />}
+        </div>
         <SelectField label="Líder del subproyecto" required value={lider} onChange={(e) => setLider(e.target.value)}>
           <option value="">Selecciona…</option>
           {lideres.map((u) => <option key={u.id_usuario} value={u.id_usuario}>{u.nombre}{u.departamento ? ` · ${u.departamento}` : ''}</option>)}

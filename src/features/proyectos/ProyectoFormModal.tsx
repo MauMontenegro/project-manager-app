@@ -1,9 +1,11 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useFieldArray, useForm, type UseFormReturn } from 'react-hook-form'
-import { Check, Layers, Plus, Trash2 } from 'lucide-react'
+import { Check, Layers, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { FlujoFases } from './FlujoFases'
 import {
   useAreas, useCreateProyecto, useEmpresas, useEtiquetas, useHorasLaborales, usePlantillasProyecto, useUpdateProyecto,
   useUsuarios, useEquiposTrabajo } from '@/api/hooks'
+import { useDefinirProyecto, useEstadoIA } from '@/api/ia'
 import { usePermisos } from '@/auth/AuthProvider'
 import { Button } from '@/components/ui/Button'
 import { SelectField, TextArea, TextField } from '@/components/ui/Field'
@@ -14,7 +16,7 @@ import { cn } from '@/lib/cn'
 import { emptyToNull, formatHours, num, todayISO } from '@/lib/format'
 import {
   DEPARTAMENTOS_PROYECTO, NIVELES_IMPACTO, type AmbitoPlantilla, type DepartamentoProyecto, type Empresa, type NivelImpacto,
-  type ProyectoDetalle, type Solicitud, type Usuario,
+  type DefinicionProyecto, type ProyectoDetalle, type Solicitud, type Usuario,
 } from '@/types/api'
 import { EtiquetasSelector } from './Etiquetas'
 import { NuevaEtiqueta } from './NuevaEtiqueta'
@@ -286,7 +288,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
                   <option value="">Selecciona…</option>
                   <OpcionesLider usuarios={lideres} />
                 </SelectField>
-                <SelectorPlantilla form={form} departamento="General" etiqueta="Plantilla del proyecto general" />
+                <SelectorPlantilla form={form} departamento="General" etiqueta="Flujo del Proyecto en Conjunto" />
               </div>
               <div className="space-y-3">
                 {deptos.map((d) => (
@@ -296,14 +298,14 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
                       <option value="">Selecciona…</option>
                       <OpcionesLider usuarios={lideres} primero={d} />
                     </SelectField>
-                    <SelectorPlantilla form={form} departamento={d} etiqueta={`Plantilla de ${d}`} />
+                    <SelectorPlantilla form={form} departamento={d} etiqueta={`Flujo del Proyecto de ${d}`} />
                   </div>
                 ))}
               </div>
             </div>
           ) : (
             <>
-            {!editing && deptos.length === 1 && <SelectorPlantilla form={form} departamento={deptos[0]} etiqueta="Plantilla de fases" />}
+            {!editing && deptos.length === 1 && <SelectorPlantilla form={form} departamento={deptos[0]} etiqueta="Flujo del Proyecto" />}
             <SelectField key={`lider-${personas.isSuccess}`} label={conjunto ? 'Coordinador del conjunto' : 'Líder'} required
               error={errors.lider_id?.message}
               hint={fijaLider ? 'Lo asigna el Gerente del departamento, el Director o el Administrador.'
@@ -332,7 +334,8 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
             </SelectField>
           )}
 
-          <div>
+          {/* Al aprobar no se piden: se ponen ya con el proyecto en marcha. */}
+          {editing && <div>
             <p className="mb-1.5 text-[13px] font-medium text-fg">Etiquetas <Opcional /></p>
             <EtiquetasSelector label="Etiquetas del proyecto" opciones={opcionesEtiquetas} value={etiquetas}
               onChange={(ids) => setValue('etiquetas', ids, { shouldDirty: true })}
@@ -342,10 +345,13 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
               <NuevaEtiqueta departamentos={puedeCrearEn} sugerido={opcionesEtiquetas.length}
                 onCreada={(id) => setValue('etiquetas', [...getValues('etiquetas'), id], { shouldDirty: true })} />
             )}
-          </div>
+          </div>}
         </Seccion>
 
-        <Seccion titulo="Definición" descripcion="El objetivo es lo único obligatorio; el resto puede completarse durante el análisis.">
+        <Seccion titulo="Definición" descripcion={editing
+          ? 'El objetivo es lo único obligatorio; el resto puede completarse durante el análisis.'
+          : 'El objetivo es lo único obligatorio. Fechas y horas se definen al editar el proyecto, ya con las tareas planeadas.'}>
+          {!editing && solicitud && <DefinicionIA form={form} idSolicitud={solicitud.id_solicitud} />}
           <TextArea label="Objetivo" required rows={2} placeholder="Qué se quiere lograr" error={errors.objetivo?.message}
             {...register('objetivo', { validate: notBlank })} />
           <TextArea label={<>Problema u oportunidad <Opcional /></>} rows={2} placeholder="Por qué se hace"
@@ -356,11 +362,11 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
           </div>
         </Seccion>
 
-        <Seccion titulo="Planificación" opcional
-          descripcion={editing && conjunto ? undefined
-            : conjunto ? 'Se copian a cada subproyecto, que luego las ajusta por su cuenta.'
+        {/* Al aprobar aún no hay plan: fechas y horas se ponen al editar el proyecto, ya con las tareas. */}
+        {editing && <Seccion titulo="Planificación" opcional
+          descripcion={conjunto ? undefined
             : 'Las tareas no pueden pasar del fin (el comprometido o, si no hay, el tentativo). La fecha de inicio se fija al iniciar el proyecto.'}>
-          {editing && conjunto ? (
+          {conjunto ? (
             <p className="rounded-lg border border-border bg-surface-2/50 px-3 py-2 text-sm text-muted">
               Las fechas y las horas presupuestadas se calculan a partir de los subproyectos.
             </p>
@@ -368,7 +374,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField type="date" label="Fin tentativo" hint="Estimación inicial" error={errors.fecha_tentativa?.message}
                 {...register('fecha_tentativa', { validate: antesDelRegistro })} />
-              <TextField type="date" label="Fin comprometido" hint="Pactado; define el semáforo" error={errors.fecha_comprometida?.message}
+              <TextField type="date" label="Fin comprometido" hint="Pactado con el solicitante" error={errors.fecha_comprometida?.message}
                 {...register('fecha_comprometida', { validate: antesDelRegistro })} />
             </div>
             {!conjunto && (
@@ -401,7 +407,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
               </div>
             )}
           </>}
-        </Seccion>
+        </Seccion>}
 
         <Seccion titulo="Empresas impactadas" opcional
           accion={<Button size="sm" icon={<Plus className="size-4" />} disabled={!empresas.data?.length}
@@ -422,6 +428,62 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
 }
 
 const Opcional = () => <span className="ml-1 text-xs font-normal text-muted">(opcional)</span>
+
+const CAMPOS_DEFINICION = ['objetivo', 'alcance', 'fuera_de_alcance'] as const
+
+/** Al aprobar, la IA propone objetivo, alcance y fuera de alcance a partir de la solicitud y los rellena como
+ * recomendación. Solo llena los campos vacíos (o que siguen con su propuesta anterior): lo que la persona escribió no
+ * se toca. */
+function DefinicionIA({ form, idSolicitud }: { form: UseFormReturn<FormValues>; idSolicitud: number }) {
+  const ia = useEstadoIA()
+  const definir = useDefinirProyecto()
+  const { getValues, setValue } = form
+  const [propuesta, setPropuesta] = useState<DefinicionProyecto | null>(null)
+  const pedida = useRef(false)
+
+  const pedir = useCallback((previa: DefinicionProyecto | null) => {
+    definir.mutate(idSolicitud, {
+      onSuccess: (p) => {
+        for (const c of CAMPOS_DEFINICION) {
+          const actual = getValues(c).trim()
+          if (!actual || (previa && actual === previa[c])) setValue(c, p[c], { shouldDirty: true, shouldValidate: c === 'objetivo' })
+        }
+        setPropuesta(p)
+      },
+    })
+  }, [definir, idSolicitud, getValues, setValue])
+
+  useEffect(() => {
+    if (!ia.data?.habilitada || pedida.current) return
+    pedida.current = true
+    pedir(null)
+  }, [ia.data?.habilitada, pedir])
+
+  const quitar = () => {
+    for (const c of CAMPOS_DEFINICION) if (propuesta && getValues(c).trim() === propuesta[c]) setValue(c, '', { shouldDirty: true })
+    setPropuesta(null)
+  }
+
+  if (!ia.data?.habilitada) return null
+  return (
+    <div role="status" aria-live="polite"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-brand/30 bg-brand-soft/40 px-3 py-2 text-xs">
+      <Sparkles className="size-3.5 shrink-0 text-brand" aria-hidden />
+      <p className="min-w-0 flex-1 text-fg">
+        {definir.isPending ? 'Proponiendo objetivo y alcance a partir de la solicitud…'
+          : definir.isError ? <span className="text-danger">{(definir.error as Error).message}</span>
+          : propuesta ? <>Propuesta de la IA a partir de la solicitud <span className="text-muted">· revísala y ajústala</span></>
+          : 'Sin propuesta de la IA.'}
+      </p>
+      {!definir.isPending && (
+        <div className="flex gap-1">
+          <Button size="sm" variant="ghost" onClick={() => pedir(propuesta)}>{propuesta ? 'Otra versión' : 'Proponer'}</Button>
+          {propuesta && <Button size="sm" variant="ghost" onClick={quitar}>Quitar</Button>}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function Seccion({ titulo, descripcion, opcional, accion, children }: {
   titulo: string; descripcion?: string; opcional?: boolean; accion?: ReactNode; children: ReactNode
@@ -603,10 +665,12 @@ function SelectorPlantilla({ form, departamento, etiqueta }: { form: UseFormRetu
   }, [q.data, valor, departamento, setValue])
   const elegida = q.data?.find((p) => String(p.id_plantilla_proyecto) === valor)
   return (
-    <SelectField key={`pl-${departamento}-${q.isSuccess}`} label={etiqueta} disabled={!q.data}
-      hint={elegida ? `${elegida.etapas.length} fases: ${elegida.etapas.map((e) => e.nombre).join(' → ')}` : undefined}
-      {...register(`plantillas.${departamento}`)}>
-      {q.data?.map((p) => <option key={p.id_plantilla_proyecto} value={p.id_plantilla_proyecto}>{p.nombre}{p.es_base ? ' (base)' : ''}</option>)}
-    </SelectField>
+    <div className="space-y-2">
+      <SelectField key={`pl-${departamento}-${q.isSuccess}`} label={etiqueta} disabled={!q.data}
+        {...register(`plantillas.${departamento}`)}>
+        {q.data?.map((p) => <option key={p.id_plantilla_proyecto} value={p.id_plantilla_proyecto}>{p.nombre}{p.es_base ? ' (base)' : ''}</option>)}
+      </SelectField>
+      {elegida && <FlujoFases etapas={elegida.etapas} />}
+    </div>
   )
 }

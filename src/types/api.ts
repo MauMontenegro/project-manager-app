@@ -1459,6 +1459,7 @@ export interface EstadoIA { habilitada: boolean }
 export interface RedactarSolicitudIn { titulo: string; descripcion: string; id_empresa?: number | null; id_area?: number | null }
 /** Propuesta de la IA: no se guarda; la persona decide si la usa. */
 export interface RedaccionSolicitud { texto: string; faltantes: string[] }
+export interface DefinicionProyecto { objetivo: string; alcance: string; fuera_de_alcance: string }
 export interface PromptIA {
   clave: string; modulo: string; nombre: string; uso: string; instrucciones: string; original: string; personalizado: boolean
   fecha_actualizacion: string | null; actualizado_por: string | null

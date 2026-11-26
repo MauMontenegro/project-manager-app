@@ -1,7 +1,7 @@
 /** Hooks de la IA asistida en formularios (llamadas de una sola vuelta a Gemini desde la API) y de sus prompts. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { http } from '@/lib/http'
-import type { EstadoIA, PromptIA, RedaccionSolicitud, RedactarSolicitudIn } from '@/types/api'
+import type { DefinicionProyecto, EstadoIA, PromptIA, RedaccionSolicitud, RedactarSolicitudIn } from '@/types/api'
 
 export const keysIA = {
   estado: ['ia', 'estado'] as const,
@@ -15,6 +15,11 @@ export function useEstadoIA() {
 
 export function useRedactarSolicitud() {
   return useMutation({ mutationFn: (body: RedactarSolicitudIn) => http.post<RedaccionSolicitud>('/ia/redactar-solicitud', body) })
+}
+
+/** Objetivo, alcance y fuera de alcance propuestos a partir de la solicitud que se aprueba. */
+export function useDefinirProyecto() {
+  return useMutation({ mutationFn: (idSolicitud: number) => http.post<DefinicionProyecto>(`/ia/definir-proyecto/${idSolicitud}`) })
 }
 
 /** Solo Administrador. */
