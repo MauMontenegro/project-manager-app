@@ -14,6 +14,12 @@ COPY . .
 # Vite lee .env al compilar; sin estas variables el bundle apuntaría a localhost o quedaría sin login.
 RUN grep -Eq '^VITE_API_URL=.+' .env || (echo "Falta VITE_API_URL en .env" && exit 1)
 RUN grep -Eq '^VITE_AUTH_ENABLED=.+' .env || (echo "Falta VITE_AUTH_ENABLED en .env" && exit 1)
+# Con login activo, sin estas el botón de entrar redirige a https://undefined/authorize.
+RUN if grep -Eq '^VITE_AUTH_ENABLED=true' .env; then \
+      for v in VITE_AUTH0_DOMAIN VITE_AUTH0_CLIENT_ID VITE_AUTH0_AUDIENCE; do \
+        grep -Eq "^$v=.+" .env || { echo "Falta $v en .env"; exit 1; }; \
+      done; \
+    fi
 RUN pnpm build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine
