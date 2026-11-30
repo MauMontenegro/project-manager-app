@@ -14,6 +14,7 @@ import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/cn'
 import { emptyToNull, formatHours, num, todayISO } from '@/lib/format'
+import { http } from '@/lib/http'
 import {
   DEPARTAMENTOS_PROYECTO, NIVELES_IMPACTO, type AmbitoPlantilla, type DepartamentoProyecto, type Empresa, type NivelImpacto,
   type DefinicionProyecto, type ProyectoDetalle, type Solicitud, type Usuario,
@@ -116,7 +117,8 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
         notas_impacto: e.notas_impacto ?? '',
       })) ?? (solicitud ? [{ id_empresa: String(solicitud.id_empresa), id_area: String(solicitud.id_area), nivel_impacto: 'Medio', notas_impacto: '' }] : []),
       deptos: solicitud?.departamentos ?? [],
-      lideres: {},
+      // Al editar un conjunto, el líder actual de cada subproyecto (por departamento).
+      lideres: Object.fromEntries(proyecto?.es_conjunto ? proyecto.subproyectos.map((s) => [s.departamento, String(s.lider_id)]) : []),
       plantillas: {},
       departamento: proyecto?.departamento ?? '',
       etiquetas: proyecto?.etiquetas.map((e) => e.id_etiqueta) ?? [],
@@ -142,7 +144,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
   const fijaLider = editing && !permisos.asignaLider(proyecto!)
   // Al editar, cada cambio de fechas queda en su historial; mover una comprometida existente pide el motivo.
   const [tentativa, comprometida] = watch(['fecha_tentativa', 'fecha_comprometida'])
-  const cambianFechas = editing && !proyecto!.es_conjunto
+  const cambianFechas = editing
     && (tentativa !== (proyecto!.fecha_tentativa ?? '') || comprometida !== (proyecto!.fecha_comprometida ?? ''))
   const pideMotivo = cambianFechas && !!proyecto!.fecha_comprometida && comprometida !== proyecto!.fecha_comprometida
   // Al armar no se elige: es el encargado de la solicitud.
@@ -184,7 +186,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
     if (errorDeptos) setErrorDeptos(validarDeptos(lista))
   }
 
-  const onSubmit = (v: FormValues) => {
+  const onSubmit = async (v: FormValues) => {
     if (!editing) {
       const err = validarDeptos(v.deptos)
       setErrorDeptos(err)
@@ -230,11 +232,25 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
     }
 
     if (editing) {
-      // Las fechas y el presupuesto de un conjunto se consolidan de sus subproyectos.
-      const { fecha_tentativa, fecha_comprometida, horas_presupuestadas, ...resto } = base
-      const cambios = proyecto!.es_conjunto ? resto
-        : { ...resto, fecha_tentativa, fecha_comprometida, horas_presupuestadas, ...(cambianFechas && { motivo_fechas: emptyToNull(v.motivo_fechas.trim()) }) }
+      // El presupuesto de un conjunto se suma de sus subproyectos; sus fechas son propias.
+      const { horas_presupuestadas, ...resto } = base
+      const cambios = {
+        ...resto, ...(!proyecto!.es_conjunto && { horas_presupuestadas }),
+        ...(cambianFechas && { motivo_fechas: emptyToNull(v.motivo_fechas.trim()) }),
+      }
       const depto = !proyecto!.es_conjunto && !esSubproyecto && v.departamento ? { departamento: v.departamento } : {}
+      // En un conjunto, primero los líderes de los subproyectos que cambiaron (cada uno con su permiso).
+      const lideresNuevos = proyecto!.es_conjunto ? proyecto!.subproyectos.filter((s) =>
+        s.departamento && v.lideres[s.departamento] && Number(v.lideres[s.departamento]) !== s.lider_id
+        && permisos.asignaLiderSubproyecto(s, proyecto!.lider_id)) : []
+      for (const s of lideresNuevos) {
+        try {
+          await http.patch(`/proyectos/${s.id_proyecto}`, { lider_id: Number(v.lideres[s.departamento!]) })
+        } catch (e) {
+          toast.error(`Líder en ${s.departamento}: ${(e as Error).message}`)
+          return
+        }
+      }
       return update.mutate({ ...cambios, ...depto, empresas_impactadas }, { onSuccess: done })
     }
     if (conjunto) {
@@ -250,7 +266,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
   }
 
   const descripcion = editing
-    ? proyecto!.es_conjunto ? 'Las fechas, el presupuesto, el avance y el semáforo se consolidan de los subproyectos.' : 'La etapa, el estatus y el avance se cambian con “Actualizar ciclo”.'
+    ? proyecto!.es_conjunto ? 'El presupuesto, el avance y el semáforo se consolidan de los subproyectos.' : 'La etapa, el estatus y el avance se cambian con “Actualizar ciclo”.'
     : 'Elige plantilla, fechas, Product Owner y, si es conjunto, el líder de cada departamento. El proyecto se crea sin iniciar.'
 
   return (
@@ -322,11 +338,25 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
             <SelectField key={`lider-${personas.isSuccess}`} label={conjunto ? 'Coordinador del conjunto' : 'Líder'} required
               error={errors.lider_id?.message}
               hint={fijaLider ? 'Lo asigna el Gerente del departamento, el Director o el Administrador.' : encargado ? hintEncargado
-                : conjunto ? 'Cada subproyecto tiene su propio líder.' : personas.data && lideres.length === 0 ? 'No hay personas activas en el Equipo.' : undefined}
+                : conjunto ? 'Da seguimiento al proyecto completo y nombra a los líderes de cada departamento.' : personas.data && lideres.length === 0 ? 'No hay personas activas en el Equipo.' : undefined}
               disabled={fijaLider || !!encargado} {...register('lider_id', { required: !encargado && required })}>
               <option value="">Selecciona un líder…</option>
               <OpcionesLider usuarios={lideres} primero={editing ? proyecto!.departamento ?? undefined : deptos[0]} />
             </SelectField>
+            {editing && proyecto!.es_conjunto && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {proyecto!.subproyectos.filter((s) => s.departamento).map((s) => {
+                  const puede = permisos.asignaLiderSubproyecto(s, proyecto!.lider_id)
+                  return (
+                    <SelectField key={`${s.id_proyecto}-${personas.isSuccess}`} label={`Líder en ${s.departamento}`} disabled={!puede}
+                      hint={puede ? undefined : 'Lo cambian el coordinador, el Gerente de ese departamento, el Director o el Administrador.'}
+                      {...register(`lideres.${s.departamento!}`)}>
+                      <OpcionesLider usuarios={lideres} primero={s.departamento!} />
+                    </SelectField>
+                  )
+                })}
+              </div>
+            )}
             </>
           )}
 
@@ -377,26 +407,24 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
 
         {/* Al aprobar aún no hay plan: fechas y horas se ponen al editar el proyecto, ya con las tareas. */}
         {editing && <Seccion titulo="Planificación" opcional
-          descripcion={conjunto ? undefined
-            : 'Las tareas no pueden pasar del fin (el comprometido o, si no hay, el tentativo). La fecha de inicio se fija al iniciar el proyecto.'}>
-          {conjunto ? (
-            <p className="rounded-lg border border-border bg-surface-2/50 px-3 py-2 text-sm text-muted">
-              Las fechas y las horas presupuestadas se calculan a partir de los subproyectos.
-            </p>
-          ) : <>
+          descripcion="Las fechas no limitan las tareas: marcan desde dónde se cuenta el desfase. La fecha de inicio se fija al iniciar el proyecto.">
+          <>
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField type="date" label="Fin tentativo" hint="Estimación inicial" error={errors.fecha_tentativa?.message}
                 {...register('fecha_tentativa', { validate: antesDelRegistro })} />
               <TextField type="date" label="Fin comprometido" hint="Pactado con el solicitante" error={errors.fecha_comprometida?.message}
                 {...register('fecha_comprometida', { validate: antesDelRegistro })} />
             </div>
-            <p className="text-xs text-muted">No limitan las fechas de las tareas: marcan desde dónde se cuenta el desfase.</p>
             {cambianFechas && (
               <TextArea label={<>Motivo del cambio de fechas {!pideMotivo && <Opcional />}</>} rows={2}
                 hint="Queda en el historial de fechas del proyecto." error={errors.motivo_fechas?.message}
                 {...register('motivo_fechas', { validate: (m) => !pideMotivo || !!m.trim() || 'Indica por qué cambia la fecha comprometida' })} />
             )}
-            {!conjunto && (
+            {conjunto ? (
+              <p className="rounded-lg border border-border bg-surface-2/50 px-3 py-2 text-sm text-muted">
+                Las horas presupuestadas se suman de los subproyectos.
+              </p>
+            ) : (
               <div className="rounded-lg border border-border bg-surface-2/40 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-[13px] font-medium text-fg">Horas presupuestadas</p>
@@ -425,7 +453,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
                 )}
               </div>
             )}
-          </>}
+          </>
         </Seccion>}
 
         <Seccion titulo="Empresas impactadas" opcional

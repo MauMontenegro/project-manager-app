@@ -69,7 +69,7 @@ function PronosticoCard({ p }: { p: ProyectoDetalle }) {
         </div>
         <div className="bg-surface px-5 py-3">
           <dt className="text-xs text-muted" title="Fin proyectado contra la fecha comprometida">Desfase vs. comprometida</dt>
-          <dd className={cn('text-lg font-semibold', tarde && 'text-danger')}>{textoDesfase(x.desfase_dias)}</dd>
+          <dd className={cn('text-lg font-semibold', (p.desfase_comprometido_dias ?? 0) > 0 && 'text-danger')}>{textoDesfase(p.desfase_comprometido_dias)}</dd>
         </div>
       </dl>
       <div className="p-5">

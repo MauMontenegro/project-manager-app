@@ -181,6 +181,9 @@ export function usePermisos() {
         || (!p.es_conjunto && rol === 'Gerente' && (p.departamento == null || p.departamento === sesion?.departamento)),
       /** Nombrar o cambiar al líder: Administrador, Director o el Gerente del departamento (en un conjunto, el de un
        * departamento que participa). */
+      /** Líder de un subproyecto: también lo nombra el coordinador de su conjunto (igual que la API). */
+      asignaLiderSubproyecto: (sub: Pick<ProyectoBase, 'departamento'>, coordinador: number) =>
+        alcanceTotal || sesion?.id_usuario === coordinador || (rol === 'Gerente' && sub.departamento === sesion?.departamento),
       asignaLider: (p: Pick<ProyectoBase, 'es_conjunto' | 'departamento'> & { subproyectos: Pick<ProyectoBase, 'departamento'>[] }) =>
         alcanceTotal || (rol === 'Gerente' && (p.es_conjunto
           ? p.subproyectos.some((s) => s.departamento === sesion?.departamento)
