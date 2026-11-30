@@ -278,7 +278,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
               </SelectField>
             ))
           ) : (
-            <SelectorDepartamentos value={deptos} onToggle={alternarDepto} error={errorDeptos}
+            <SelectorDepartamentos value={deptos} onToggle={alternarDepto} error={errorDeptos} fijos={!!solicitud}
               resumen={deptos.length === 1
                 ? `Proyecto de ${deptos[0]}: sus fases salen de la plantilla que elijas abajo.`
                 : deptos.length > 1 && `Proyecto conjunto: se creará un subproyecto por departamento, cada uno con su plantilla de fases, su líder y su equipo.`} />
@@ -508,22 +508,24 @@ function Seccion({ titulo, descripcion, opcional, accion, children }: {
 }
 
 /** Departamentos participantes como tarjetas conmutables: el tipo de proyecto se deduce de cuántos se eligen. */
-function SelectorDepartamentos({ value, onToggle, error, resumen }: {
-  value: DepartamentoProyecto[]; onToggle: (d: DepartamentoProyecto) => void; error?: string; resumen?: ReactNode
+/** Con `fijos`, solo muestra los departamentos (los aprobó Dirección en la solicitud; se cambian ahí). */
+function SelectorDepartamentos({ value, onToggle, error, resumen, fijos = false }: {
+  value: DepartamentoProyecto[]; onToggle: (d: DepartamentoProyecto) => void; error?: string; resumen?: ReactNode; fijos?: boolean
 }) {
   return (
     <fieldset>
       <legend className="mb-1.5 text-[13px] font-medium text-fg">
         Departamentos <span className="text-danger" aria-hidden>*</span>
-        <span className="ml-1 font-normal text-muted">· elige más de uno para un proyecto conjunto</span>
+        <span className="ml-1 font-normal text-muted">{fijos ? '· los aprobó Dirección en la solicitud' : '· elige más de uno para un proyecto conjunto'}</span>
       </legend>
       <div className="grid gap-2 sm:grid-cols-3">
         {DEPARTAMENTOS_PROYECTO.map((d) => {
           const activo = value.includes(d)
           return (
-            <button key={d} type="button" aria-pressed={activo} onClick={() => onToggle(d)}
-              className={cn('flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors',
-                activo ? 'border-brand bg-brand-soft text-brand' : 'border-border text-fg hover:border-border-strong')}>
+            <button key={d} type="button" aria-pressed={activo} onClick={() => onToggle(d)} disabled={fijos}
+              className={cn('flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors disabled:cursor-default',
+                activo ? 'border-brand bg-brand-soft text-brand' : 'border-border text-fg', !fijos && !activo && 'hover:border-border-strong',
+                fijos && !activo && 'opacity-50')}>
               <span className={cn('flex size-4 shrink-0 items-center justify-center rounded border',
                 activo ? 'border-brand bg-brand text-brand-fg' : 'border-border-strong')} aria-hidden>
                 {activo && <Check className="size-3" />}
