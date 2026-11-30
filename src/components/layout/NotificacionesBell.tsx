@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AtSign, Bell, CheckCircle2, Inbox, XCircle } from 'lucide-react'
+import { AtSign, Bell, CheckCircle2, Inbox, UserCheck, XCircle } from 'lucide-react'
 import { useLeerNotificacion, useNotificaciones } from '@/api/hooks'
 import { useAuth } from '@/auth/AuthProvider'
 import { IconButton } from '@/components/ui/Button'
@@ -66,17 +66,20 @@ export function NotificacionesBell({ alinear = 'izquierda' }: { alinear?: 'izqui
                 <button type="button" onClick={() => abrir(n)}
                   className={cn('flex w-full gap-3 px-4 py-3 text-left hover:bg-surface-2', !n.leida && 'bg-brand-soft/40')}>
                   {(() => {
-                    const Icono = n.tipo_aviso === 'Aprobada' ? CheckCircle2 : n.tipo_aviso === 'Rechazada' ? XCircle : n.id_solicitud != null ? Inbox : AtSign
+                    const Icono = n.tipo_aviso === 'Aprobada' ? CheckCircle2 : n.tipo_aviso === 'Rechazada' ? XCircle : n.tipo_aviso === 'Asignada' ? UserCheck : n.id_solicitud != null ? Inbox : AtSign
                     return <Icono className={cn('mt-0.5 size-4 shrink-0', n.leida ? 'text-muted' : 'text-brand')} aria-hidden />
                   })()}
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm">
-                      {n.tipo_aviso === 'Aprobada' ? <>Tu solicitud <strong>«{n.texto}»</strong> fue aprobada y ya es un proyecto</>
+                      {n.tipo_aviso === 'Aprobada' ? <>Tu solicitud <strong>«{n.texto}»</strong> fue aprobada</>
+                        : n.tipo_aviso === 'Asignada' ? <>Te asignaron el proyecto <strong>«{n.texto}»</strong></>
                         : n.tipo_aviso === 'Rechazada' ? <>Tu solicitud <strong>«{n.texto}»</strong> fue rechazada</>
                         : <><strong>{n.autor_nombre}</strong> {n.id_solicitud != null ? 'registró un proyecto en evaluación' : <>te mencionó en «{n.titulo_tarea}»</>}</>}
                     </span>
                     {n.tipo_aviso !== 'Aprobada' && (
-                      <span className="mt-0.5 block truncate text-xs text-muted">{n.tipo_aviso === 'Rechazada' ? `Motivo: ${n.motivo ?? '—'}` : n.texto}</span>
+                      <span className="mt-0.5 block truncate text-xs text-muted">
+                        {n.tipo_aviso === 'Rechazada' ? `Motivo: ${n.motivo ?? '—'}` : n.tipo_aviso === 'Asignada' ? 'Ármalo desde la solicitud' : n.texto}
+                      </span>
                     )}
                     <span className="mt-0.5 block text-xs text-muted">{n.id_solicitud != null ? 'Solicitud de proyecto' : n.nombre_proyecto ?? 'Tarea recurrente'} · {formatDateTime(n.fecha)}</span>
                   </span>

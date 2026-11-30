@@ -1112,8 +1112,8 @@ export interface Notificacion {
   id_tarea: number | null
   titulo_tarea: string | null
   id_solicitud: number | null
-  /** Aviso de solicitud: por evaluar, o la propia aprobada o rechazada (con `motivo`). */
-  tipo_aviso: 'Evaluar' | 'Aprobada' | 'Rechazada' | null
+  /** Aviso de solicitud: por evaluar, la propia aprobada o rechazada (con `motivo`), o asignada para armar su proyecto. */
+  tipo_aviso: 'Evaluar' | 'Aprobada' | 'Rechazada' | 'Asignada' | null
   motivo: string | null
   /** Nulos en una tarea recurrente (viene `id_recurrente`). */
   id_proyecto: number | null
@@ -1414,8 +1414,9 @@ export type TipoLeccion = (typeof TIPOS_LECCION)[number]
 export interface LeccionIn { tipo: TipoLeccion; categoria: CategoriaRiesgo; descripcion: string; recomendacion?: string | null }
 export interface Leccion extends LeccionIn { id_leccion: number; id_proyecto: number; autor_nombre: string; fecha: string; recomendacion: string | null }
 
-/** Los asigna el sistema: al enviarla, al abrirla un evaluador (`En Análisis`), al aprobarla, rechazarla o retirarla. */
-export const ESTADOS_DEMANDA = ['Borrador', 'Solicitado', 'En Análisis', 'En Ejecución', 'Rechazado', 'Retirada'] as const
+/** Los asigna el sistema: al enviarla, al abrirla un evaluador (`En Análisis`), al aprobarla con su encargado
+ * (`Aprobada`, por armar), al armar su proyecto (`En Ejecución`), rechazarla o retirarla. */
+export const ESTADOS_DEMANDA = ['Borrador', 'Solicitado', 'En Análisis', 'Aprobada', 'En Ejecución', 'Rechazado', 'Retirada'] as const
 export type EstadoDemanda = (typeof ESTADOS_DEMANDA)[number]
 export interface SolicitudIn {
   titulo: string; descripcion_necesidad: string; id_empresa: number; id_area: number
@@ -1439,11 +1440,13 @@ export interface Solicitud {
   /** 0–100; nulo si falta algún criterio. */
   puntaje: Decimal | null
   notas_analisis: string | null; estado_demanda: EstadoDemanda; fecha_solicitud: string; id_proyecto: number | null
+  /** Quien arma el proyecto y queda como su líder; se nombra al aprobarla. */
+  id_encargado: number | null
   /** Lo que falta capturar para poder aprobarla; vacío si está completa o ya se resolvió. */
   faltantes_analisis: string[]
   /** Departamento de la DTI de quien la registró. */
   departamento_solicitante: Departamento | null
-  /** Días hábiles desde su registro, mientras no se resuelve. */
+  /** Días hábiles desde su registro, mientras espera la decisión. */
   dias_espera: number | null
   estado_proyecto: EstadoProyecto | null
   avance_proyecto: Decimal | null

@@ -237,7 +237,7 @@ export default function Solicitudes() {
       {nueva && <SolicitudModal onClose={() => setNueva(false)} />}
       {editando && <SolicitudModal solicitud={editando} onClose={() => setEditando(null)} />}
       {analizando && <SolicitudModal analisis solicitud={analizando} onClose={() => setAnalizando(null)}
-        onAprobar={(s) => { setAnalizando(null); setAprobando(s) }} onRechazar={(s) => { setAnalizando(null); setRechazando(s) }} />}
+        onArmar={(s) => { setAnalizando(null); setAprobando(s) }} onRechazar={(s) => { setAnalizando(null); setRechazando(s) }} />}
       {aprobando && <ProyectoFormModal solicitud={aprobando} onClose={() => setAprobando(null)} onSaved={(p) => navigate(`/proyectos/${p.id_proyecto}`)} />}
       {rechazando && <RechazarDialog solicitud={rechazando} onClose={() => setRechazando(null)} />}
       <ConfirmDialog open={!!retirando} title="Retirar solicitud" confirmLabel="Retirar" loading={retirar.isPending} error={retirar.error}

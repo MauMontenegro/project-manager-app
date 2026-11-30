@@ -73,7 +73,7 @@ export default function Portafolio() {
         </Card>
       </div>
       {editando && <SolicitudModal analisis solicitud={editando === 'nueva' ? undefined : editando} onClose={() => setEditando(null)}
-        onAprobar={(s) => { setEditando(null); setConvirtiendo(s) }} onRechazar={(s) => { setEditando(null); setRechazando(s) }} />}
+        onArmar={(s) => { setEditando(null); setConvirtiendo(s) }} onRechazar={(s) => { setEditando(null); setRechazando(s) }} />}
       {rechazando && <RechazarDialog solicitud={rechazando} onClose={() => setRechazando(null)} />}
       {convirtiendo && <ProyectoFormModal solicitud={convirtiendo} onClose={() => setConvirtiendo(null)} onSaved={(p) => navigate(`/proyectos/${p.id_proyecto}`)} />}
     </>

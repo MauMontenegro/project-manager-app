@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Paperclip, X } from 'lucide-react'
-import { useEnviarSolicitud, useGuardarSolicitud, useRevisarSolicitud, useTiposProyecto } from '@/api/control'
+import { useAprobarSolicitud, useEnviarSolicitud, useGuardarSolicitud, useRevisarSolicitud, useTiposProyecto } from '@/api/control'
 import { useDocumentosConfig, useSubirDocumento } from '@/api/documentos'
 import { useEstadoIA, useRedactarSolicitud } from '@/api/ia'
-import { useAreas, useEmpresas } from '@/api/hooks'
+import { useAreas, useEmpresas, useUsuarios } from '@/api/hooks'
 import { useUsuarioMap } from '@/api/lookups'
 import { useAuth, usePermisos } from '@/auth/AuthProvider'
 import { Badge } from '@/components/ui/Badge'
@@ -25,11 +25,11 @@ import {
 type Tono = 'neutral' | 'info' | 'brand' | 'warn' | 'ok' | 'danger'
 
 export const tonoEstado: Record<EstadoDemanda, Tono> = {
-  Borrador: 'neutral', Solicitado: 'neutral', 'En Análisis': 'info', 'En Ejecución': 'ok', Rechazado: 'danger', Retirada: 'neutral',
+  Borrador: 'neutral', Solicitado: 'neutral', 'En Análisis': 'info', Aprobada: 'brand', 'En Ejecución': 'ok', Rechazado: 'danger', Retirada: 'neutral',
 }
 /** Cómo se llama cada estado en pantalla; ninguno se elige a mano. */
 export const etiquetaEstado: Record<EstadoDemanda, string> = {
-  Borrador: 'Borrador', Solicitado: 'Sin abrir', 'En Análisis': 'En análisis', 'En Ejecución': 'Aprobada', Rechazado: 'Rechazada', Retirada: 'Retirada',
+  Borrador: 'Borrador', Solicitado: 'Sin abrir', 'En Análisis': 'En análisis', Aprobada: 'Por armar', 'En Ejecución': 'Aprobada', Rechazado: 'Rechazada', Retirada: 'Retirada',
 }
 /** Ya no admiten cambios ni adjuntos nuevos. */
 export const RESUELTAS: EstadoDemanda[] = ['En Ejecución', 'Rechazado', 'Retirada']
@@ -37,31 +37,33 @@ export const RESUELTAS: EstadoDemanda[] = ['En Ejecución', 'Rechazado', 'Retira
 /** Quien registra la solicitud no ve el detalle del análisis: solo en qué fase va y qué sigue. */
 export type Fase = 'Borrador' | 'Recibida' | 'En revisión' | 'Aprobada' | 'No aprobada' | 'Retirada'
 export const faseDe = (e: EstadoDemanda): Fase =>
-  e === 'Borrador' ? 'Borrador' : e === 'Solicitado' ? 'Recibida' : e === 'En Ejecución' ? 'Aprobada' : e === 'Rechazado' ? 'No aprobada' : e === 'Retirada' ? 'Retirada' : 'En revisión'
+  e === 'Borrador' ? 'Borrador' : e === 'Solicitado' ? 'Recibida' : e === 'Aprobada' || e === 'En Ejecución' ? 'Aprobada' : e === 'Rechazado' ? 'No aprobada' : e === 'Retirada' ? 'Retirada' : 'En revisión'
 export const tonoFase: Record<Fase, Tono> = { Borrador: 'neutral', Recibida: 'neutral', 'En revisión': 'info', Aprobada: 'ok', 'No aprobada': 'danger', Retirada: 'neutral' }
 export const explicaFase: Record<Fase, string> = {
   Borrador: 'Solo tú la ves. Puedes editarla y adjuntarle archivos; envíala cuando esté lista.',
   Recibida: 'Llegó a los Gerentes y a la Dirección y aún nadie la abre. Ya no se puede editar; si deja de hacer falta, puedes retirarla.',
   'En revisión': 'Un Gerente o la Dirección ya la está analizando. Te avisaremos en la campana cuando haya una decisión.',
-  Aprobada: 'Se convirtió en proyecto.',
+  Aprobada: 'Se aprobó. Su encargado arma el proyecto; cuando exista, lo verás aquí.',
   'No aprobada': 'No se convertirá en proyecto.',
   Retirada: 'La retiraste antes de que se resolviera.',
 }
 
 /** Registra una solicitud de proyecto o, si recibe `solicitud`, la muestra. Mientras es borrador, quien la registró la
- * edita, le adjunta archivos y la envía. Con `analisis`, Gerentes, Director y Administrador también dimensionan y deciden
- * las enviadas: `onAprobar` y `onRechazar` llevan a esa decisión (aprobar abre el alta del proyecto; rechazar pide el motivo).
+ * edita, le adjunta archivos y la envía. Con `analisis`, Gerentes, Director y Administrador también clasifican y deciden
+ * las enviadas: la aprueban nombrando a su encargado (queda «Por armar», sin proyecto) o `onRechazar` pide el motivo.
+ * Por armar, cambian al encargado; `onArmar` abre el alta del proyecto (para el encargado o un evaluador).
  * El estado no se elige: abrirla la pasa a «En Análisis» y una rechazada se reabre con su botón. */
-export function SolicitudModal({ solicitud, analisis = false, onClose, onGuardada, onAprobar, onRechazar }: {
+export function SolicitudModal({ solicitud, analisis = false, onClose, onGuardada, onArmar, onRechazar }: {
   solicitud?: Solicitud; analisis?: boolean; onClose: () => void
   /** Tras guardar el borrador o enviarlo. */
   onGuardada?: (s: Solicitud) => void
-  onAprobar?: (s: Solicitud) => void; onRechazar?: (s: Solicitud) => void
+  onArmar?: (s: Solicitud) => void; onRechazar?: (s: Solicitud) => void
 }) {
   const toast = useToast()
   const guardar = useGuardarSolicitud()
   const enviarla = useEnviarSolicitud()
   const revisar = useRevisarSolicitud()
+  const aprobar = useAprobarSolicitud()
   const subir = useSubirDocumento()
   const docs = useDocumentosConfig()
   const { gestionaEquipo } = usePermisos()
@@ -76,7 +78,7 @@ export function SolicitudModal({ solicitud, analisis = false, onClose, onGuardad
     titulo: solicitud?.titulo ?? '', descripcion: solicitud?.descripcion_necesidad ?? '',
     id_empresa: solicitud ? String(solicitud.id_empresa) : '', id_area: solicitud ? String(solicitud.id_area) : '',
     departamentos: solicitud?.departamentos ?? [], tipo: solicitud?.id_tipo_proyecto ? String(solicitud.id_tipo_proyecto) : '',
-    notas: solicitud?.notas_analisis ?? '',
+    notas: solicitud?.notas_analisis ?? '', encargado: solicitud?.id_encargado ? String(solicitud.id_encargado) : '',
   })
   // Archivos de una solicitud nueva: se suben al guardarla, cuando ya tiene a qué colgarse.
   const [pendientes, setPendientes] = useState<File[]>([])
@@ -88,6 +90,9 @@ export function SolicitudModal({ solicitud, analisis = false, onClose, onGuardad
   const [anterior, setAnterior] = useState<string | null>(null)
   const areas = useAreas(v.id_empresa ? Number(v.id_empresa) : undefined)
   const tipos = useTiposProyecto()
+  // Como los líderes de proyecto: personas activas, sin los activos físicos.
+  const personas = useUsuarios({ activo: true })
+  const encargables = (personas.data ?? []).filter((u) => u.tipo_recurso !== 'Activo').sort((a, b) => a.nombre.localeCompare(b.nombre))
   const set = (k: Exclude<keyof typeof v, 'departamentos'>) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value })
   const n = (s: string) => (s === '' ? null : Number(s))
   const soloLectura = !comoAutor && !gestionaEquipo
@@ -95,8 +100,12 @@ export function SolicitudModal({ solicitud, analisis = false, onClose, onGuardad
   const resuelta = !!solicitud && RESUELTAS.includes(solicitud.estado_demanda)
   const adjunta = !!solicitud && !resuelta && (comoAutor || (gestionaEquipo && !esBorrador))
   // Lo mismo que exige la API para aprobarla.
-  const faltan = v.departamentos.length ? [] : ['departamento DTI']
+  const faltan = [...(v.departamentos.length ? [] : ['departamento DTI']), ...(v.encargado ? [] : ['encargado del proyecto'])]
   const decide = conAnalisis && !resuelta
+  const porArmar = solicitud?.estado_demanda === 'Aprobada'
+  const mismoEncargado = porArmar && v.encargado === String(solicitud.id_encargado ?? '')
+  const ocupado = guardar.isPending || aprobar.isPending
+  const armable = !!onArmar && porArmar && (gestionaEquipo || solicitud.id_encargado === sesion?.id_usuario)
   const reabre = conAnalisis && solicitud.estado_demanda === 'Rechazado'
   // Si nadie la había abierto, abrirla la pone «En Análisis» (y el solicitante ya no la retira). Viendo como otra
   // persona la API lo niega: se queda como estaba.
@@ -158,6 +167,15 @@ export function SolicitudModal({ solicitud, analisis = false, onClose, onGuardad
     },
   })
 
+  /** Guarda el análisis y la aprueba con su encargado (o, ya aprobada, lo cambia). */
+  const aprobarla = () => guardarAnalisis((s) => aprobar.mutate({ id_solicitud: s.id_solicitud, id_encargado: Number(v.encargado) }, {
+    onSuccess: (r) => {
+      const nombre = usuarios.get(r.id_encargado ?? 0)?.nombre ?? 'su encargado'
+      toast.success(porArmar ? `Encargado actualizado. Avisamos a ${nombre}.` : `Solicitud aprobada. Avisamos a ${nombre}.`)
+      onClose()
+    },
+  }))
+
   const pedirPropuesta = () => redactar.mutate(
     { titulo: v.titulo, descripcion: v.descripcion, id_empresa: n(v.id_empresa), id_area: n(v.id_area) },
     { onSuccess: setPropuesta, onError: (e) => toast.error(e.message) },
@@ -177,20 +195,23 @@ export function SolicitudModal({ solicitud, analisis = false, onClose, onGuardad
     <Button variant="primary" disabled={!valido} loading={trabajando} onClick={() => guardarBorrador(true)}>Enviar solicitud</Button>
   </> : <>
     {decide && onRechazar && (
-      <Button variant="danger" className="sm:mr-auto" disabled={guardar.isPending}
+      <Button variant="danger" className="sm:mr-auto" disabled={ocupado}
         onClick={() => { onRechazar({ ...solicitud, notas_analisis: emptyToNull(v.notas.trim()) }) }}>Rechazar…</Button>
     )}
     {reabre && (
       <Button className="sm:mr-auto" disabled={guardar.isPending} onClick={() => guardarAnalisis(undefined, true)}>Reabrir</Button>
     )}
-    <Button onClick={onClose} disabled={guardar.isPending}>{soloLectura ? 'Cerrar' : 'Cancelar'}</Button>
+    <Button onClick={onClose} disabled={ocupado}>{soloLectura ? 'Cerrar' : 'Cancelar'}</Button>
     {!soloLectura && (
-      <Button variant={decide && onAprobar && !faltan.length ? 'secondary' : 'primary'} disabled={!valido} loading={guardar.isPending}
+      <Button variant={(decide && !faltan.length && !mismoEncargado) || armable ? 'secondary' : 'primary'} disabled={!valido} loading={guardar.isPending && !aprobar.isPending}
         onClick={() => guardarAnalisis()}>Guardar</Button>
     )}
-    {decide && onAprobar && (
-      <Button variant="primary" disabled={!valido || faltan.length > 0 || guardar.isPending} aria-describedby="faltan-aprobar"
-        onClick={() => guardarAnalisis(onAprobar)}>Guardar y aprobar…</Button>
+    {decide && (porArmar ? !mismoEncargado : true) && (
+      <Button variant="primary" disabled={!valido || faltan.length > 0 || ocupado} loading={aprobar.isPending} aria-describedby="faltan-aprobar"
+        onClick={aprobarla}>{porArmar ? 'Cambiar encargado' : 'Aprobar'}</Button>
+    )}
+    {armable && (!decide || mismoEncargado) && (
+      <Button variant="primary" disabled={ocupado} onClick={() => onArmar(solicitud)}>Armar proyecto</Button>
     )}
   </>
 
@@ -270,7 +291,7 @@ export function SolicitudModal({ solicitud, analisis = false, onClose, onGuardad
                   ))}
                 </div>
                 <p className="mt-1.5 text-xs text-muted">
-                  {v.departamentos.length > 1 ? 'Al aprobarla nace un proyecto conjunto con un subproyecto por departamento.' : 'Elige uno o varios.'}
+                  {v.departamentos.length > 1 ? 'Al armarla nace un proyecto conjunto con un subproyecto por departamento.' : 'Elige uno o varios.'}
                 </p>
               </fieldset>
               <SelectField label="Tipo de proyecto" value={v.tipo} onChange={set('tipo')}
@@ -284,18 +305,31 @@ export function SolicitudModal({ solicitud, analisis = false, onClose, onGuardad
             {reabre && (
               <p className="text-sm text-muted">Está rechazada. Si cambió algo, reábrela: vuelve a quedar en análisis y después podrás aprobarla.</p>
             )}
+            {!reabre && (
+              <SelectField key={`encargado-${personas.isSuccess}`} label="Encargado del proyecto" required={decide} value={v.encargado}
+                onChange={set('encargado')} disabled={resuelta}
+                hint="Recibe el aviso y arma el proyecto: plantilla, fechas y líderes por departamento. Queda como su líder.">
+                <option value="">Selecciona…</option>
+                {encargables.map((u) => <option key={u.id_usuario} value={u.id_usuario}>{u.nombre}{u.departamento ? ` · ${u.departamento}` : ''}</option>)}
+              </SelectField>
+            )}
             <TextArea label="Notas del análisis" rows={2} value={v.notas} onChange={set('notas')}
               hint={reabre ? 'Es el motivo que vio quien la registró.' : 'Solo las ven quienes evalúan, salvo que la rechaces: entonces son el motivo.'} />
-            {!resuelta && onAprobar && (
+            {decide && !porArmar && (
               <p id="faltan-aprobar" className={cn('text-sm', faltan.length ? 'text-fg' : 'text-muted')}>
                 {faltan.length
                   ? <>Para aprobarla falta: <span className="font-medium">{faltan.join(', ')}</span>.</>
-                  : 'Lista para aprobarse: al aprobarla asignas su líder y sus áreas, y se crea el proyecto.'}
+                  : 'Lista para aprobarse: al aprobarla, su encargado recibe un aviso para armar el proyecto.'}
+              </p>
+            )}
+            {porArmar && (
+              <p id="faltan-aprobar" className="text-sm text-muted">
+                Aprobada. {usuarios.get(solicitud.id_encargado ?? 0)?.nombre ?? 'Su encargado'} tiene el aviso para armar el proyecto; si cambias de encargado, el nuevo lo recibe.
               </p>
             )}
           </Seccion>
         </>}
-        <FormError error={guardar.error ?? enviarla.error} />
+        <FormError error={guardar.error ?? enviarla.error ?? aprobar.error} />
       </fieldset>
       {!solicitud && docs.data?.habilitado && (
         <div className="mt-5 border-t border-border pt-5">

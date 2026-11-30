@@ -293,6 +293,20 @@ export function useGuardarSolicitud() {
   })
 }
 
+/** Gerentes, Director y Administrador: la aprueban con su encargado (pasa a «Por armar», sin crear el proyecto) y le
+ * avisan. Ya aprobada, cambia al encargado. */
+export function useAprobarSolicitud() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id_solicitud, id_encargado }: { id_solicitud: number; id_encargado: number }) =>
+      http.post<Solicitud>(`/demanda/${id_solicitud}/aprobar`, { id_encargado }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['demanda'] }); qc.invalidateQueries({ queryKey: ['portafolio'] })
+      qc.invalidateQueries({ queryKey: ['notificaciones'] })
+    },
+  })
+}
+
 /** Solo quien la registró: el borrador llega a los evaluadores y ya no lo edita. */
 export function useEnviarSolicitud() {
   const qc = useQueryClient()
