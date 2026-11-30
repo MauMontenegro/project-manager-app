@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { AlertOctagon, ArrowLeft, CalendarClock, CalendarDays, ChevronLeft, ChevronRight, GanttChart, KanbanSquare, Layers, Pencil, Play, Plus, RefreshCw, Table2, Trash2, Users, X } from 'lucide-react'
+import { AlertOctagon, ArrowLeft, CalendarClock, CalendarDays, ChevronLeft, ChevronRight, GanttChart, KanbanSquare, Layers, Pencil, Play, Plus, RefreshCw, Table2, Trash2, X } from 'lucide-react'
 import {
-  useAgregarSubproyecto, useAreas, useAsignaciones, useBloqueos, useCambiarEstado, useContratosProyecto, useDeleteProyecto, useEtapas, useHitos, useIniciarProyecto, useProyecto,
+  useAgregarSubproyecto, useAreas, useBloqueos, useCambiarEstado, useContratosProyecto, useDeleteProyecto, useEtapas, useHitos, useIniciarProyecto, useProyecto,
   useEquiposTrabajo, usePlantillasProyecto, useQuitarSubproyecto, useTareasProyecto, useUsuarios,
 } from '@/api/hooks'
 import { useEstatus } from '@/api/control'
 import { useNotas } from '@/api/historial'
 import { usePermisos } from '@/auth/AuthProvider'
-import { RecursoAvatar } from '@/features/equipo/RecursoAvatar'
 import { useEmpresaMap, useUsuarioMap } from '@/api/lookups'
 import { EstadoBadge, EtapaBadge, ImpactoBadge, SemaforoBadge } from '@/components/ui/Badge'
 import { FilterSelect, SelectField } from '@/components/ui/Field'
@@ -20,9 +19,8 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { ApiError } from '@/lib/http'
 import { EmptyState, ErrorState, Skeleton, Spinner } from '@/components/ui/Feedback'
-import { Avatar, Card, CardHeader, ProgressBar, Table, Td, Th } from '@/components/ui/Layout'
+import { Avatar, Card, CardHeader, ProgressBar } from '@/components/ui/Layout'
 import { Tabs } from '@/components/ui/Tabs'
-import { AsignacionFormModal } from '@/features/asignaciones/AsignacionFormModal'
 import { BloqueoFormModal } from '@/features/bloqueos/BloqueoFormModal'
 import { BloqueosTable } from '@/features/bloqueos/BloqueosTable'
 import { PanelBloqueos } from '@/features/bloqueos/PanelBloqueos'
@@ -53,14 +51,14 @@ import {
   type ProyectoDetalle as Detalle, type Semaforo, type Tarea,
 } from '@/types/api'
 
-type TabId = 'resumen' | 'tareas' | 'hitos' | 'proveedores' | 'etapas' | 'asignaciones' | 'documentos' | 'pausas' | 'finanzas' | 'control' | 'riesgos' | 'cierre' | 'notas' | 'bitacora'
+type TabId = 'resumen' | 'tareas' | 'hitos' | 'proveedores' | 'etapas' | 'documentos' | 'pausas' | 'finanzas' | 'control' | 'riesgos' | 'cierre' | 'notas' | 'bitacora'
 type GrupoId = 'resumen' | 'trabajo' | 'entregables' | 'control' | 'cierre' | 'historial'
 
 /** Las secciones se agrupan por intención: el día a día (trabajo, entregables) y el control PMO. `?tab=` sigue
  * nombrando la sección, no el grupo, para que los enlaces existentes (calendario, bloqueos, proveedores) funcionen. */
 const GRUPOS: Array<{ id: GrupoId; label: string; secciones: Array<{ id: TabId; label: string }> }> = [
   { id: 'resumen', label: 'Resumen', secciones: [{ id: 'resumen', label: 'Resumen' }] },
-  { id: 'trabajo', label: 'Trabajo', secciones: [{ id: 'tareas', label: 'Tareas' }, { id: 'etapas', label: 'Etapas' }, { id: 'asignaciones', label: 'Asignaciones' }] },
+  { id: 'trabajo', label: 'Trabajo', secciones: [{ id: 'tareas', label: 'Tareas' }, { id: 'etapas', label: 'Etapas' }] },
   { id: 'entregables', label: 'Entregables', secciones: [{ id: 'hitos', label: 'Hitos y entregables' }, { id: 'documentos', label: 'Documentos' }, { id: 'proveedores', label: 'Proveedores' }] },
   {
     id: 'control', label: 'Control', secciones: [
@@ -71,8 +69,8 @@ const GRUPOS: Array<{ id: GrupoId; label: string; secciones: Array<{ id: TabId; 
   { id: 'cierre', label: 'Valor y cierre', secciones: [{ id: 'cierre', label: 'Valor y cierre' }] },
   { id: 'historial', label: 'Notas y bitácora', secciones: [{ id: 'notas', label: 'Notas' }, { id: 'bitacora', label: 'Bitácora' }] },
 ]
-// Un conjunto no tiene asignaciones (se trabaja en sus subproyectos) y su etapa vive en la banda de salud.
-const SOLO_PROYECTO: TabId[] = ['etapas', 'asignaciones']
+// La etapa de un conjunto vive en la banda de salud.
+const SOLO_PROYECTO: TabId[] = ['etapas']
 
 const VISTAS = [
   { id: 'tabla', label: 'Tabla', icon: Table2 },
@@ -86,7 +84,6 @@ export default function ProyectoDetalle() {
   const id = Number(useParams().id)
   const proyecto = useProyecto(id)
   const etapas = useEtapas(id)
-  const asignaciones = useAsignaciones(id)
   const bloqueos = useBloqueos({ id_proyecto: id, limit: 200 })
   const tareas = useTareasProyecto(id)
   const hitos = useHitos(id)
@@ -130,7 +127,7 @@ export default function ProyectoDetalle() {
   const abiertos = bloqueos.data?.filter((b) => !b.fecha_fin_bloqueo).length ?? 0
   const hitosAbiertos = hitos.data?.filter((h) => h.estado_hito !== 'Aprobado').length
   const conteo: Partial<Record<TabId, { n?: number; alerta?: boolean }>> = {
-    tareas: { n: tareas.data?.length }, etapas: { n: etapas.data?.length }, asignaciones: { n: asignaciones.data?.length },
+    tareas: { n: tareas.data?.length }, etapas: { n: etapas.data?.length },
     hitos: { n: hitosAbiertos || undefined }, proveedores: { n: contratos.data?.length || undefined },
     pausas: { n: abiertos || undefined, alerta: true }, notas: { n: notas.data?.length || undefined },
   }
@@ -172,7 +169,6 @@ export default function ProyectoDetalle() {
         {tab === 'documentos' && <Documentos idProyecto={id} puedeSubir={gestionaProyecto(p)} cerrado={isFinal(p.estado_proyecto)} />}
         {tab === 'proveedores' && <ProveedoresTab p={p} />}
         {tab === 'etapas' && <EtapasTab idProyecto={id} cerrado={isFinal(p.estado_proyecto) || !editaProyecto(p)} />}
-        {tab === 'asignaciones' && <AsignacionesTab p={p} />}
         {tab === 'pausas' && <BloqueosTab p={p} />}
         {tab === 'finanzas' && <FinanzasTab p={p} />}
         {tab === 'control' && <ControlTab p={p} />}
@@ -1019,60 +1015,6 @@ function EtapasTab({ idProyecto, cerrado }: { idProyecto: number; cerrado: boole
   )
 }
 
-const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 })
-
-function AsignacionesTab({ p }: { p: Detalle }) {
-  const q = useAsignaciones(p.id_proyecto)
-  const { map: usuarios } = useUsuarioMap()
-  const [adding, setAdding] = useState(false)
-  const cerrado = isFinal(p.estado_proyecto)
-  const permisos = usePermisos()
-  const puedeAsignar = permisos.editaProyecto(p)
-  const totalHoras = q.data?.reduce((s, a) => s + num(a.horas_en_tareas), 0) ?? 0
-  const costo = (horas: string, idUsuario: number) => {
-    const tarifa = usuarios.get(idUsuario)?.costo_hora
-    return tarifa ? num(horas) * num(tarifa) : null
-  }
-  const totalCosto = q.data?.reduce((s, a) => s + (costo(a.horas_en_tareas, a.id_usuario) ?? 0), 0) ?? 0
-
-  return (
-    <Card>
-      <CardHeader title="Recursos asignados" subtitle={q.data?.length
-          ? `${formatHours(totalHoras)} en tareas${permisos.veCostos && totalCosto > 0 ? ` · costo estimado ${moneda.format(totalCosto)}` : ''}`
-          : undefined}
-        action={puedeAsignar && <Button variant="primary" size="sm" icon={<Plus className="size-4" />} disabled={cerrado} onClick={() => setAdding(true)}>Asignar recurso</Button>} />
-      {cerrado && (
-        <p className="border-b border-border bg-surface-2/50 px-5 py-2.5 text-sm text-muted">
-          No se pueden asignar recursos a un proyecto “{p.estado_proyecto}”.
-        </p>
-      )}
-      {q.isPending ? <div className="space-y-3 p-5"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>
-        : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
-        : q.data.length === 0 ? <EmptyState icon={<Users className="size-6" />} title="Sin asignaciones" description="Aún no hay personas asignadas a este proyecto." />
-        : (
-          <Table>
-            <thead><tr><Th>Recurso</Th><Th>Rol</Th><Th className="text-right">Horas en tareas</Th>{permisos.veCostos && <Th className="text-right">Costo</Th>}</tr></thead>
-            <tbody>
-              {q.data.map((a) => {
-                const u = usuarios.get(a.id_usuario)
-                return (
-                  <tr key={a.id_asignacion}>
-                    <Td><div className="flex items-center gap-3">{u ? <RecursoAvatar usuario={u} /> : <Avatar name="?" />}<Link to={`/equipo/${a.id_usuario}`} className="font-medium whitespace-nowrap hover:text-brand hover:underline">{u?.nombre ?? `Usuario #${a.id_usuario}`}</Link></div></Td>
-                    <Td className="text-muted">{a.perfil_requerido}</Td>
-                    <Td className="text-right whitespace-nowrap tabular-nums">{formatHours(a.horas_en_tareas)}</Td>
-                    {permisos.veCostos && <Td className="text-right whitespace-nowrap tabular-nums">{(() => { const c = costo(a.horas_en_tareas, a.id_usuario); return c === null ? <span className="text-muted">—</span> : moneda.format(c) })()}</Td>}
-                  </tr>
-                )
-              })}
-            </tbody>
-          </Table>
-        )}
-      {adding && <AsignacionFormModal proyecto={p} onClose={() => setAdding(false)} />}
-    </Card>
-  )
-}
-
-/** Seguimiento del proyecto (un conjunto incluye sus subproyectos): indicadores, causas, desfases y el registro. */
 function BloqueosTab({ p }: { p: Detalle }) {
   const q = useBloqueos({ id_proyecto: p.id_proyecto, limit: 200 })
   const [adding, setAdding] = useState(false)

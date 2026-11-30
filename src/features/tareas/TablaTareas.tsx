@@ -4,7 +4,7 @@ import {
   MessageSquare, Search, Trash2, X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { useAsignaciones, useBloqueos, useCreateTarea, useDeleteTarea, useInvolucrados, useUpdateTarea } from '@/api/hooks'
+import { useBloqueos, useCreateTarea, useDeleteTarea, useUpdateTarea } from '@/api/hooks'
 import { useUsuarioMap } from '@/api/lookups'
 import { ProveedorChip } from '@/features/proveedores/ProveedorChip'
 import { useAuth } from '@/auth/AuthProvider'
@@ -134,8 +134,6 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
   const create = useCreateTarea(p?.id_proyecto ?? 0)
   const del = useDeleteTarea()
   const { map: usuarios } = useUsuarioMap()
-  const asignaciones = useAsignaciones(p && !p.es_conjunto ? p.id_proyecto : 0)
-  const involucrados = useInvolucrados(p?.es_conjunto ? p.id_proyecto : 0)
 
   const [busqueda, setBusqueda] = useState('')
   const [soloMias, setSoloMias] = useState(false)
@@ -155,13 +153,11 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
   // En un proyecto se selecciona para editar en bloque; en Mis tareas, para cambiar estados.
   const seleccionable = (t: Tarea) => (p ? editaTodo(t) : mueve(t))
 
-  // Personas que pueden ser responsables: las asignadas al proyecto (en un conjunto, las de sus subproyectos y líderes).
-  const personas = useMemo(() => {
-    const ids = p?.es_conjunto ? involucrados.data?.map((x) => x.id_usuario) : asignaciones.data?.map((a) => a.id_usuario)
-    return [...new Set(ids ?? [])]
-      .map((id) => ({ id, nombre: usuarios.get(id)?.nombre ?? `Usuario #${id}` }))
-      .sort((a, b) => a.nombre.localeCompare(b.nombre))
-  }, [p?.es_conjunto, involucrados.data, asignaciones.data, usuarios])
+  // Pueden ser responsables todas las personas activas del sistema (no hace falta asignarlas al proyecto).
+  const personas = useMemo(() => [...usuarios.values()]
+    .filter((u) => u.activo)
+    .map((u) => ({ id: u.id_usuario, nombre: u.nombre }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre)), [usuarios])
 
   const conCambios = useCallback((t: Tarea): Tarea => ({ ...t, ...enVuelo[t.id_tarea] }), [enVuelo])
 
@@ -301,7 +297,7 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
   const agregar = async (g: GrupoTabla, titulo: string) => {
     const idUsuario = responsablePorDefecto()
     if (idUsuario == null) {
-      toast.error(p?.es_conjunto ? 'Primero asigna personas en algún subproyecto' : 'Primero asigna personas al proyecto en la pestaña Asignaciones')
+      toast.error('No hay personas activas a quien asignar la tarea')
       return false
     }
     const dia = todayISO()

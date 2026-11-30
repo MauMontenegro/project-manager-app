@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { AlertTriangle, Info, Trash2 } from 'lucide-react'
 import {
-  useAsignaciones, useBloqueos, useCapacidad, useContratosProyecto, useCreateTarea, useDeleteTarea, useEtapas, useInvolucrados,
+  useBloqueos, useCapacidad, useContratosProyecto, useCreateTarea, useDeleteTarea, useEtapas,
   useTareasProyecto, useUpdateTarea,
 } from '@/api/hooks'
 import { useUsuarioMap } from '@/api/lookups'
@@ -82,15 +82,12 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
     ...(contratos.data ?? []).map((c) => [c.id_proveedor, c.nombre_proveedor] as const),
     ...(tarea?.id_proveedor != null ? [[tarea.id_proveedor, tarea.nombre_proveedor ?? `Proveedor #${tarea.id_proveedor}`] as const] : []),
   ])]
-  const asignaciones = useAsignaciones(proyecto.id_proyecto)
-  const involucrados = useInvolucrados(proyecto.id_proyecto)
   const { map: usuarios } = useUsuarioMap()
-  // Personas con una asignación en el proyecto (en un conjunto, las de sus subproyectos y sus líderes). Al editar se
-  // conserva el responsable actual aunque ya no esté asignado.
-  const posibles = esConjunto ? involucrados.data?.map((p) => p.id_usuario) : asignaciones.data?.map((a) => a.id_usuario)
-  const idsPersonas = [...new Set([...(tarea ? [tarea.id_usuario] : []), ...(posibles ?? [])])]
-  const personas = idsPersonas
-    .map((id) => ({ id, nombre: usuarios.get(id)?.nombre ?? `Usuario #${id}` }))
+  // Cualquier persona activa del sistema (no hace falta asignarla al proyecto). Al editar se conserva el responsable
+  // actual aunque ya esté inactivo.
+  const personas = [...usuarios.values()]
+    .filter((u) => u.activo || u.id_usuario === tarea?.id_usuario)
+    .map((u) => ({ id: u.id_usuario, nombre: u.nombre, departamento: u.departamento }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre))
 
   const { register, handleSubmit, watch, formState: { errors } } = useForm<FormValues>({
@@ -201,11 +198,11 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
           </SelectField>
           <SelectField key={`p-${personas.length}-${usuarios.size}`} label={deProveedor ? 'Supervisor interno' : 'Responsable'} required
             error={errors.id_usuario?.message}
-            hint={esConjunto ? 'Líderes y personas asignadas en los subproyectos.'
-              : asignaciones.data?.length === 0 ? 'Nadie está asignado: asigna personas al proyecto en Asignaciones.' : undefined}
             {...register('id_usuario', { required: 'Obligatorio' })}>
             <option value="">Selecciona…</option>
-            {personas.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.id === proyecto.lider_id ? ' (líder)' : ''}</option>)}
+            {personas.map((p) => (
+              <option key={p.id} value={p.id}>{p.nombre}{p.id === proyecto.lider_id ? ' (líder)' : p.departamento ? ` · ${p.departamento}` : ''}</option>
+            ))}
           </SelectField>
         </div>
         <div className={cn('grid gap-4', deProveedor ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}>
