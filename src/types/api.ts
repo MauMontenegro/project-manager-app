@@ -29,7 +29,7 @@ export type TipoAusencia = (typeof TIPOS_AUSENCIA)[number]
 
 /** Estatus ("salud") del proyecto en su etapa actual; las etapas usan los mismos valores. */
 export const ESTADOS_PROYECTO = [
-  'Sin Iniciar', 'Activo', 'En Revisión', 'Pausado', 'Cancelado', 'Completado',
+  'Sin atender', 'En curso', 'En Revisión', 'Pausado', 'Cancelado', 'Finalizado',
 ] as const
 export type EstadoProyecto = (typeof ESTADOS_PROYECTO)[number]
 
@@ -57,7 +57,7 @@ export type ResponsableOrigen = (typeof RESPONSABLES_ORIGEN)[number]
 export type Decimal = string
 
 /** Estatus definitivos: sin más cambios de ciclo ni nuevas asignaciones. */
-export const ESTADOS_FINALES: EstadoProyecto[] = ['Completado', 'Cancelado']
+export const ESTADOS_FINALES: EstadoProyecto[] = ['Finalizado', 'Cancelado']
 
 export interface Empresa {
   id_empresa: number

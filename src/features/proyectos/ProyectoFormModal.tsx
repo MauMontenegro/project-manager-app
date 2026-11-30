@@ -260,7 +260,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
 
   const descripcion = editing
     ? proyecto!.es_conjunto ? 'El presupuesto, el avance y el semáforo se consolidan de los subproyectos.' : 'La etapa, el estatus y el avance se cambian con “Actualizar ciclo”.'
-    : 'Elige plantilla, fechas, Product Owner y, si es conjunto, el líder de cada departamento. El proyecto se crea sin iniciar.'
+    : 'Elige plantilla, fechas, Product Owner y, si es conjunto, el líder de cada departamento. El proyecto se crea «Sin atender».'
 
   return (
     <Modal

@@ -40,7 +40,7 @@ export default function Dashboard() {
   const rojo = useProyectosTotal({ ...f, semaforo: 'Rojo' })
   const semaforoQ = { Verde: verde, Amarillo: amarillo, Rojo: rojo }
   const deptosQ = DEPARTAMENTOS_PROYECTO.map((d) => ({ departamento: d, q: useProyectosTotal({ ...f, departamento: d }) })) // eslint-disable-line react-hooks/rules-of-hooks
-  const activos = useProyectosTotal({ ...f, estado: 'Activo' })
+  const activos = useProyectosTotal({ ...f, estado: 'En curso' })
 
   const recientes = useProyectos({ ...f, limit: 6 })
   const criticos = useProyectos({ ...f, semaforo: 'Rojo', limit: 5 })
@@ -69,7 +69,7 @@ export default function Dashboard() {
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Kpi label="Proyectos" value={total.data} loading={total.isPending} to="/proyectos?espacio=todos" />
             <Kpi label="En rojo" value={rojo.data} loading={rojo.isPending} tone="text-danger" to="/proyectos?espacio=todos&semaforo=Rojo" />
-            <Kpi label="Activos" value={activos.data} loading={activos.isPending} to="/proyectos?espacio=todos&estado=Activo" />
+            <Kpi label="En curso" value={activos.data} loading={activos.isPending} to="/proyectos?espacio=todos&estado=En%20curso" />
             <Kpi
               label="Pausas abiertas" to="/pausas"
               value={bloqueosCount >= 200 ? '200+' : bloqueosCount} loading={bloqueos.isPending}

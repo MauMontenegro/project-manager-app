@@ -25,12 +25,12 @@ export function CambiarEstadoModal({ proyecto, onClose }: { proyecto: ProyectoDe
   const destino = etapas.find((e) => e.nombre_etapa === etapa)
   // Se avanza a la siguiente etapa o se regresa a cualquier anterior (retrabajo).
   const opciones = etapas.slice(0, actual + 2)
-  const completado = estado === 'Completado'
+  const completado = estado === 'Finalizado'
 
   const cambiarEtapa = (nombre: string) => {
     const permitidos = etapas.find((e) => e.nombre_etapa === nombre)?.estados_permitidos ?? []
     setEtapa(nombre)
-    setEstado(nombre === proyecto.etapa_actual ? proyecto.estado_proyecto : permitidos.includes('Activo') ? 'Activo' : permitidos[0])
+    setEstado(nombre === proyecto.etapa_actual ? proyecto.estado_proyecto : permitidos.includes('En curso') ? 'En curso' : permitidos[0])
   }
 
   const onSubmit = (e: React.FormEvent) => {

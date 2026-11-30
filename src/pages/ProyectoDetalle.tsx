@@ -205,7 +205,7 @@ function BackLink({ padre }: { padre?: Detalle['padre'] }) {
 }
 
 const avanceTone: Partial<Record<EstadoProyecto, 'ok' | 'warn' | 'danger'>> = {
-  Completado: 'ok', Pausado: 'warn', Cancelado: 'danger',
+  Finalizado: 'ok', Pausado: 'warn', Cancelado: 'danger',
 }
 
 /** Identidad del proyecto: nombre y estado, una sola línea de contexto (quién lo lleva, dónde vive) y sus acciones. */
@@ -221,7 +221,7 @@ function Header({ p }: { p: Detalle }) {
   const toast = useToast()
   const iniciar = useIniciarProyecto(p.id_proyecto)
   // Solo en el proyecto general (o uno suelto): sus subproyectos inician con él.
-  const porIniciar = gestiona && p.estado_proyecto === 'Sin Iniciar' && p.id_proyecto_padre == null
+  const porIniciar = gestiona && p.estado_proyecto === 'Sin atender' && p.id_proyecto_padre == null
 
   return (
     <header className="mb-5">
@@ -287,7 +287,7 @@ function BandaSalud({ p }: { p: Detalle }) {
   const lista = etapas.data ?? []
   const avance = num(p.porcentaje_avance)
   const actual = lista.find((e) => e.nombre_etapa === p.etapa_actual)?.orden_secuencia ?? 1
-  const completado = p.estado_proyecto === 'Completado'
+  const completado = p.estado_proyecto === 'Finalizado'
   // Mismos pesos que el backend: por horas estimadas si todas las tienen; si no, iguales. Un conjunto no pondera
   // sus etapas (las mueve su líder): todas valen lo mismo en el riel.
   const porHoras = !p.es_conjunto && lista.length > 0 && lista.every((e) => num(e.horas_estimadas) > 0)
@@ -330,7 +330,7 @@ function BandaSalud({ p }: { p: Detalle }) {
   const toast = useToast()
   const mover = useCambiarEstado(p.id_proyecto)
   const puedeMover = editaProyecto(p) && !isFinal(p.estado_proyecto) && lista.length > 1
-  const sinIniciar = p.estado_proyecto === 'Sin Iniciar'
+  const sinIniciar = p.estado_proyecto === 'Sin atender'
   const iA = lista.findIndex((e) => e.orden_secuencia === actual)
   const anterior = lista[iA - 1]
   const siguiente = lista[iA + 1]
@@ -999,7 +999,7 @@ function EtapasTab({ idProyecto, cerrado }: { idProyecto: number; cerrado: boole
                     <div className="mb-1 flex justify-between text-xs text-muted tabular-nums">
                       <span>{formatHours(real)} / {formatHours(est)}</span><span>{est > 0 ? `${Math.round(pct)}%` : '—'}</span>
                     </div>
-                    <ProgressBar label={`Avance de ${e.nombre_etapa}`} value={pct} tone={pct > 100 ? 'danger' : e.estado_etapa === 'Completado' ? 'ok' : 'info'} />
+                    <ProgressBar label={`Avance de ${e.nombre_etapa}`} value={pct} tone={pct > 100 ? 'danger' : e.estado_etapa === 'Finalizado' ? 'ok' : 'info'} />
                   </div>
                   {!cerrado && (
                     <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} aria-label={`Planificar ${e.nombre_etapa}`}

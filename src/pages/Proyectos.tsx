@@ -511,7 +511,7 @@ function Fila({ p, columnas, lider, expandir, anidado, atenuado, nota, seleccion
     ),
     real: (
       <Td className="whitespace-nowrap">
-        {p.estado_proyecto === 'Completado' && p.fecha_real_cierre
+        {p.estado_proyecto === 'Finalizado' && p.fecha_real_cierre
           ? <span className="font-medium text-fg tabular-nums">{formatDate(p.fecha_real_cierre)}</span>
           : <span className="text-xs text-muted">—</span>}
       </Td>
