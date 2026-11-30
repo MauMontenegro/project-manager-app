@@ -3,7 +3,7 @@ import { useFieldArray, useForm, type UseFormReturn } from 'react-hook-form'
 import { Check, Layers, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { FlujoFases } from './FlujoFases'
 import {
-  useAreas, useCreateProyecto, useEmpresas, useEtiquetas, useHorasLaborales, usePlantillasProyecto, useUpdateProyecto,
+  useAreas, useCreateProyecto, useEmpresas, useHorasLaborales, usePlantillasProyecto, useUpdateProyecto,
   useUsuarios, useEquiposTrabajo } from '@/api/hooks'
 import { useDefinirProyecto, useEstadoIA } from '@/api/ia'
 import { usePermisos } from '@/auth/AuthProvider'
@@ -19,8 +19,6 @@ import {
   DEPARTAMENTOS_PROYECTO, NIVELES_IMPACTO, type AmbitoPlantilla, type DepartamentoProyecto, type Empresa, type NivelImpacto,
   type DefinicionProyecto, type ProyectoDetalle, type Solicitud, type Usuario,
 } from '@/types/api'
-import { EtiquetasSelector } from './Etiquetas'
-import { NuevaEtiqueta } from './NuevaEtiqueta'
 
 interface FormValues {
   nombre_proyecto: string
@@ -44,7 +42,6 @@ interface FormValues {
   plantillas: Partial<Record<AmbitoPlantilla, string>>
   /** Al editar un proyecto normal: su departamento. */
   departamento: DepartamentoProyecto | ''
-  etiquetas: number[]
   /** Equipo de trabajo (opcional); '' = sin equipo. */
   id_equipo_trabajo: string
   /** Product Owner: nadie aún, una persona del sistema o una externa (sin cuenta). */
@@ -87,7 +84,6 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
 
   const personas = useUsuarios({ activo: true })
   const empresas = useEmpresas()
-  const todasEtiquetas = useEtiquetas()
   const equiposTrabajo = useEquiposTrabajo()
   const lideres = (personas.data ?? []).filter((u) => u.tipo_recurso !== 'Activo')
   const todasAreas = useAreas()
@@ -121,7 +117,6 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
       lideres: Object.fromEntries(proyecto?.es_conjunto ? proyecto.subproyectos.map((s) => [s.departamento, String(s.lider_id)]) : []),
       plantillas: {},
       departamento: proyecto?.departamento ?? '',
-      etiquetas: proyecto?.etiquetas.map((e) => e.id_etiqueta) ?? [],
       id_equipo_trabajo: String(proyecto?.id_equipo_trabajo ?? ''),
       po_tipo: proyecto?.product_owner_id != null ? 'usuario' : proyecto?.product_owner_nombre ? 'externo' : 'ninguno',
       product_owner_id: proyecto?.product_owner_id != null ? String(proyecto.product_owner_id) : '',
@@ -161,14 +156,6 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
     }
   }, [deptos, personas.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Departamentos cuyas etiquetas aplican: el del proyecto o los participantes del conjunto.
-  const departamentosEtiquetas: string[] = editing
-    ? proyecto!.es_conjunto ? proyecto!.subproyectos.map((s) => s.departamento!) : departamento ? [departamento] : []
-    : deptos
-  const opcionesEtiquetas = todasEtiquetas.data?.filter((e) => departamentosEtiquetas.includes(e.departamento)) ?? []
-  const etiquetas = watch('etiquetas')
-  // Etiquetas nuevas: solo en los departamentos del proyecto que gestiona quien captura.
-  const puedeCrearEn = DEPARTAMENTOS_PROYECTO.filter((d) => departamentosEtiquetas.includes(d) && permisos.gestionaDepartamentoProyecto(d))
 
   // El presupuesto automático y las fechas de fin parten del día de registro.
   const registro = proyecto?.fecha_registro ?? todayISO()
@@ -203,8 +190,6 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
       fecha_comprometida: emptyToNull(v.fecha_comprometida),
       // null = cálculo automático (el backend lo calcula con el calendario laboral).
       horas_presupuestadas: v.presupuesto_manual ? emptyToNull(v.horas_presupuestadas) : null,
-      // Las de departamentos que ya no aplican se descartan.
-      etiquetas: v.etiquetas.filter((id) => opcionesEtiquetas.some((e) => e.id_etiqueta === id)),
       // Un subproyecto toma el de su conjunto: no se envía.
       ...(!esSubproyecto && { id_equipo_trabajo: v.id_equipo_trabajo ? Number(v.id_equipo_trabajo) : null }),
       // Siempre los cuatro: al cambiar de persona del sistema a externa (o al quitarlo) se limpian los otros.
@@ -377,18 +362,6 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
             </SelectField>
           )}
 
-          {/* Al aprobar no se piden: se ponen ya con el proyecto en marcha. */}
-          {editing && <div>
-            <p className="mb-1.5 text-[13px] font-medium text-fg">Etiquetas <Opcional /></p>
-            <EtiquetasSelector label="Etiquetas del proyecto" opciones={opcionesEtiquetas} value={etiquetas}
-              onChange={(ids) => setValue('etiquetas', ids, { shouldDirty: true })}
-              vacio={!departamentosEtiquetas.length ? 'Elige un departamento para ver sus etiquetas.'
-                : !puedeCrearEn.length ? 'Sus departamentos aún no tienen etiquetas.' : undefined} />
-            {puedeCrearEn.length > 0 && (
-              <NuevaEtiqueta departamentos={puedeCrearEn} sugerido={opcionesEtiquetas.length}
-                onCreada={(id) => setValue('etiquetas', [...getValues('etiquetas'), id], { shouldDirty: true })} />
-            )}
-          </div>}
         </Seccion>
 
         <Seccion titulo="Definición" descripcion={editing
