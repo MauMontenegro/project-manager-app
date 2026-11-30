@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useFieldArray, useForm, type UseFormReturn } from 'react-hook-form'
-import { Check, Layers, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, Layers, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { FlujoFases } from './FlujoFases'
 import {
   useAreas, useCreateProyecto, useEmpresas, useHorasLaborales, usePlantillasProyecto, useUpdateProyecto,
@@ -128,6 +128,14 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
     },
   })
   const { register, handleSubmit, control, setError, setValue, getValues, watch, formState: { errors } } = form
+  // Secciones desplegables: la que tenga un error se abre sola para que se vea.
+  const conError = {
+    general: !!(errors.nombre_proyecto || errors.departamento || errors.lider_id || errors.lideres || errors.product_owner_id
+      || errors.po_nombre || errors.po_correo || errors.po_id_area || errorDeptos),
+    definicion: !!(errors.objetivo || errors.problema_oportunidad || errors.alcance || errors.fuera_de_alcance),
+    planificacion: !!(errors.fecha_tentativa || errors.fecha_comprometida || errors.motivo_fechas || errors.horas_presupuestadas),
+    empresas: !!errors.empresas,
+  }
   // Al editar, la empresa del Product Owner externo sale de su área (cuando llegan las áreas).
   useEffect(() => {
     if (areaPO && !getValues('po_id_empresa')) setValue('po_id_empresa', String(areaPO.id_empresa))
@@ -269,7 +277,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
       }
     >
       <form id={formId} onSubmit={handleSubmit(onSubmit)} noValidate className="divide-y divide-border [&>section]:py-5 [&>section:first-child]:pt-0">
-        <Seccion titulo="Datos generales">
+        <Seccion titulo="Datos generales" abierta conError={conError.general}>
           <TextField label="Nombre del proyecto" required maxLength={200} data-autofocus
             placeholder="p. ej. Migración del ERP a la nube" error={errors.nombre_proyecto?.message}
             {...register('nombre_proyecto', { validate: notBlank })} />
@@ -364,7 +372,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
 
         </Seccion>
 
-        <Seccion titulo="Definición" descripcion={editing
+        <Seccion titulo="Definición" abierta={!editing} conError={conError.definicion} descripcion={editing
           ? 'El objetivo es lo único obligatorio; el resto puede completarse durante el análisis.'
           : 'El objetivo es lo único obligatorio. Fechas y horas se definen al editar el proyecto, ya con las tareas planeadas.'}>
           {!editing && solicitud && <DefinicionIA form={form} idSolicitud={solicitud.id_solicitud} />}
@@ -379,7 +387,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
         </Seccion>
 
         {/* Al aprobar aún no hay plan: fechas y horas se ponen al editar el proyecto, ya con las tareas. */}
-        {editing && <Seccion titulo="Planificación" opcional
+        {editing && <Seccion titulo="Planificación" opcional conError={conError.planificacion}
           descripcion="Las fechas no limitan las tareas: marcan desde dónde se cuenta el desfase. La fecha de inicio se fija al iniciar el proyecto.">
           <>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -429,7 +437,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
           </>
         </Seccion>}
 
-        <Seccion titulo="Empresas impactadas" opcional
+        <Seccion titulo="Empresas impactadas" opcional conError={conError.empresas}
           accion={<Button size="sm" icon={<Plus className="size-4" />} disabled={!empresas.data?.length}
             onClick={() => append({ id_empresa: '', id_area: '', nivel_impacto: 'Medio', notas_impacto: '' })}>Agregar empresa</Button>}>
           {fields.length === 0 && <p className="text-sm text-muted">Agrega las empresas y áreas que se verán afectadas por el proyecto; una empresa puede tener varias áreas.</p>}
@@ -505,19 +513,31 @@ function DefinicionIA({ form, idSolicitud }: { form: UseFormReturn<FormValues>; 
   )
 }
 
-function Seccion({ titulo, descripcion, opcional, accion, children }: {
-  titulo: string; descripcion?: string; opcional?: boolean; accion?: ReactNode; children: ReactNode
+/** Sección desplegable del formulario. Cerrada, sus campos siguen montados (conservan valor y validación); con
+ * `conError` se abre sola. `accion` (p. ej. «Agregar») solo se muestra abierta. */
+function Seccion({ titulo, descripcion, opcional, accion, abierta = false, conError = false, children }: {
+  titulo: string; descripcion?: string; opcional?: boolean; accion?: ReactNode; abierta?: boolean; conError?: boolean; children: ReactNode
 }) {
+  const [abiertaAhora, setAbierta] = useState(abierta)
+  const id = useId()
+  useEffect(() => { if (conError) setAbierta(true) }, [conError])
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold text-fg">{titulo}{opcional && <Opcional />}</h3>
-          {descripcion && <p className="mt-0.5 text-xs text-muted">{descripcion}</p>}
-        </div>
-        {accion}
+        <button type="button" aria-expanded={abiertaAhora} aria-controls={id} onClick={() => setAbierta(!abiertaAhora)}
+          className="group flex min-w-0 flex-1 items-start gap-2 text-left">
+          <ChevronDown className={cn('mt-0.5 size-4 shrink-0 text-muted transition-transform group-hover:text-fg', !abiertaAhora && '-rotate-90')} aria-hidden />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold tracking-tight text-fg">
+              {titulo}{opcional && <Opcional />}
+              {conError && !abiertaAhora && <span className="ml-2 text-xs font-medium text-danger">Revisa esta sección</span>}
+            </span>
+            {descripcion && abiertaAhora && <span className="mt-0.5 block text-xs text-muted">{descripcion}</span>}
+          </span>
+        </button>
+        {abiertaAhora && accion}
       </div>
-      {children}
+      <div id={id} hidden={!abiertaAhora} className="space-y-4">{children}</div>
     </section>
   )
 }
