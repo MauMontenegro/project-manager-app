@@ -54,6 +54,7 @@ interface FormValues {
   /** Solo para elegir el área; no se envía. */
   po_id_empresa: string
   po_id_area: string
+  motivo_fechas: string
 }
 
 type TipoProductOwner = 'ninguno' | 'usuario' | 'externo'
@@ -126,6 +127,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
       po_correo: proyecto?.product_owner_correo ?? '',
       po_id_empresa: '',
       po_id_area: proyecto?.product_owner_id_area != null ? String(proyecto.product_owner_id_area) : '',
+      motivo_fechas: '',
     },
   })
   const { register, handleSubmit, control, setError, setValue, getValues, watch, formState: { errors } } = form
@@ -138,6 +140,11 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
   const conjunto = editing ? proyecto!.es_conjunto : deptos.length > 1
   // El líder lo nombra el Gerente del departamento, el Director o el Administrador; el propio líder no lo cambia.
   const fijaLider = editing && !permisos.asignaLider(proyecto!)
+  // Al editar, cada cambio de fechas queda en su historial; mover una comprometida existente pide el motivo.
+  const [tentativa, comprometida] = watch(['fecha_tentativa', 'fecha_comprometida'])
+  const cambianFechas = editing && !proyecto!.es_conjunto
+    && (tentativa !== (proyecto!.fecha_tentativa ?? '') || comprometida !== (proyecto!.fecha_comprometida ?? ''))
+  const pideMotivo = cambianFechas && !!proyecto!.fecha_comprometida && comprometida !== proyecto!.fecha_comprometida
   // Al armar no se elige: es el encargado de la solicitud.
   const encargado = !editing ? solicitud?.id_encargado ?? null : null
   const hintEncargado = 'Es el encargado que se nombró al aprobar la solicitud.'
@@ -217,7 +224,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
     }))
 
     const done = (p: ProyectoDetalle) => {
-      toast.success(editing ? 'Proyecto actualizado' : 'Solicitud aprobada: proyecto creado')
+      toast.success(editing ? 'Proyecto actualizado' : 'Proyecto creado')
       onSaved?.(p)
       onClose()
     }
@@ -225,7 +232,8 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
     if (editing) {
       // Las fechas y el presupuesto de un conjunto se consolidan de sus subproyectos.
       const { fecha_tentativa, fecha_comprometida, horas_presupuestadas, ...resto } = base
-      const cambios = proyecto!.es_conjunto ? resto : { ...resto, fecha_tentativa, fecha_comprometida, horas_presupuestadas }
+      const cambios = proyecto!.es_conjunto ? resto
+        : { ...resto, fecha_tentativa, fecha_comprometida, horas_presupuestadas, ...(cambianFechas && { motivo_fechas: emptyToNull(v.motivo_fechas.trim()) }) }
       const depto = !proyecto!.es_conjunto && !esSubproyecto && v.departamento ? { departamento: v.departamento } : {}
       return update.mutate({ ...cambios, ...depto, empresas_impactadas }, { onSuccess: done })
     }
@@ -382,6 +390,12 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
               <TextField type="date" label="Fin comprometido" hint="Pactado con el solicitante" error={errors.fecha_comprometida?.message}
                 {...register('fecha_comprometida', { validate: antesDelRegistro })} />
             </div>
+            <p className="text-xs text-muted">No limitan las fechas de las tareas: marcan desde dónde se cuenta el desfase.</p>
+            {cambianFechas && (
+              <TextArea label={<>Motivo del cambio de fechas {!pideMotivo && <Opcional />}</>} rows={2}
+                hint="Queda en el historial de fechas del proyecto." error={errors.motivo_fechas?.message}
+                {...register('motivo_fechas', { validate: (m) => !pideMotivo || !!m.trim() || 'Indica por qué cambia la fecha comprometida' })} />
+            )}
             {!conjunto && (
               <div className="rounded-lg border border-border bg-surface-2/40 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

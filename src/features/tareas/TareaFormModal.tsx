@@ -116,13 +116,12 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
   const retrasa = !!tarea && !!fin && fin > tarea.fecha_fin
   const bloqueosCausa = useBloqueos({ id_tarea: tarea?.id_tarea, limit: 50 }, retrasa).data ?? []
 
-  // Límites del proyecto: su fin y las horas que quedan del presupuesto (sin contar esta tarea al editar).
+  // Referencia, no límite: las fechas del proyecto marcan desde dónde se cuenta el desfase. Sí limitan las horas que
+  // quedan del presupuesto (sin contar esta tarea al editar).
   const pFin = fechaFinProyecto(proyecto)
   // El presupuesto de un conjunto es la suma del de sus subproyectos: sus tareas propias no lo consumen.
   const presupuesto = proyecto.horas_presupuestadas == null || esConjunto ? null : num(proyecto.horas_presupuestadas)
   const disponibles = presupuesto == null ? null : presupuesto - num(proyecto.horas_en_tareas) + (tarea ? num(tarea.horas_asignadas) : 0)
-  const dentroDelProyecto = (v: string) =>
-    !v || !pFin || v <= pFin || `No puede pasar del fin del proyecto (${formatDate(pFin)})`
 
   const onSubmit = (v: FormValues) => {
     const body = {
@@ -223,12 +222,13 @@ export function TareaFormModal({ proyecto, tarea, idEtapaInicial, onClose }: {
                 },
               })} />
           )}
-          <TextField type="date" label="Inicio" required max={pFin ?? undefined} error={errors.fecha_inicio?.message}
-            {...register('fecha_inicio', { required: 'Obligatorio', validate: dentroDelProyecto })} />
-          <TextField type="date" label="Fecha límite" required min={inicio || undefined} max={pFin ?? undefined} error={errors.fecha_fin?.message}
+          <TextField type="date" label="Inicio" required error={errors.fecha_inicio?.message}
+            {...register('fecha_inicio', { required: 'Obligatorio' })} />
+          <TextField type="date" label="Fecha límite" required min={inicio || undefined} error={errors.fecha_fin?.message}
+            hint={pFin && fin > pFin ? `Pasa del fin del proyecto (${formatDate(pFin)}): contará como desfase.` : undefined}
             {...register('fecha_fin', {
               required: 'Obligatorio',
-              validate: (v) => (inicio && v < inicio ? 'No puede ser anterior al inicio' : dentroDelProyecto(v)),
+              validate: (v) => !inicio || v >= inicio || 'No puede ser anterior al inicio',
             })} />
         </div>
         {retrasa && (

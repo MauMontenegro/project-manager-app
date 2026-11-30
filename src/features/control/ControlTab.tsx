@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, GitPullRequestArrow, Plus, Route, Stamp, Trash2, X } from 'lucide-react'
 import {
-  useCambios, useDecidirCambio, useEliminarCambio, useFijarLineaBase, useGuardarCambio, useLineasBase, usePronostico,
+  useCambios, useDecidirCambio, useEliminarCambio, useFijarLineaBase, useGuardarCambio, useHistorialFechas, useLineasBase, usePronostico,
 } from '@/api/control'
 import { useUsuarioMap } from '@/api/lookups'
 import { useAuth, usePermisos } from '@/auth/AuthProvider'
@@ -18,7 +18,11 @@ import {
   ESTADOS_FINALES, PARTIDAS, TIPOS_CAMBIO, type Cambio, type Partida, type ProyectoDetalle, type TareaPronostico, type TipoCambio,
 } from '@/types/api'
 
-/** Control del plan: fecha proyectada y ruta crítica, líneas base y control de cambios. */
+/** Desfase en días hábiles, con signo en palabras: tarde, de holgura o justo a tiempo. */
+const textoDesfase = (d: number | null | undefined) =>
+  d == null ? '—' : d > 0 ? `${d} días hábiles tarde` : d < 0 ? `${-d} días hábiles de holgura` : 'Justo a tiempo'
+
+/** Control del plan: fecha proyectada y ruta crítica, líneas base, control de cambios e historial de fechas. */
 export function ControlTab({ p }: { p: ProyectoDetalle }) {
   const { gestionaProyecto } = usePermisos()
   const gestiona = gestionaProyecto(p) && !ESTADOS_FINALES.includes(p.estado_proyecto)
@@ -27,6 +31,7 @@ export function ControlTab({ p }: { p: ProyectoDetalle }) {
       <PronosticoCard p={p} />
       <CambiosCard p={p} gestiona={gestiona} />
       <LineasBaseCard idProyecto={p.id_proyecto} gestiona={gestiona} />
+      <HistorialFechasCard p={p} />
     </div>
   )
 }
@@ -55,14 +60,16 @@ function PronosticoCard({ p }: { p: ProyectoDetalle }) {
     <Card>
       <CardHeader title="Pronóstico por ruta crítica"
         subtitle="Propaga atrasos por las dependencias (también entre subproyectos), en días hábiles: una tarea pendiente cuyo inicio ya pasó empieza hoy y una iniciada termina, como pronto, hoy." />
-      <dl className="grid grid-cols-1 gap-px border-y border-border bg-border sm:grid-cols-3">
+      <dl className="grid grid-cols-1 gap-px border-y border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
         <div className="bg-surface px-5 py-3"><dt className="text-xs text-muted">Fecha comprometida</dt><dd className="text-lg font-semibold">{formatDate(x.fecha_comprometida)}</dd></div>
         <div className="bg-surface px-5 py-3"><dt className="text-xs text-muted">Fin proyectado</dt><dd className={cn('text-lg font-semibold', tarde ? 'text-danger' : 'text-ok')}>{formatDate(x.fecha_proyectada)}</dd></div>
         <div className="bg-surface px-5 py-3">
-          <dt className="text-xs text-muted">Desfase</dt>
-          <dd className={cn('text-lg font-semibold', tarde && 'text-danger')}>
-            {x.desfase_dias === null ? '—' : x.desfase_dias > 0 ? `${x.desfase_dias} días hábiles tarde` : x.desfase_dias < 0 ? `${-x.desfase_dias} días hábiles de holgura` : 'Justo a tiempo'}
-          </dd>
+          <dt className="text-xs text-muted" title="Fin actual contra la última tarea del plan original (línea base v1)">Desfase vs. plan inicial</dt>
+          <dd className={cn('text-lg font-semibold', (p.desfase_dias ?? 0) > 0 && 'text-danger')}>{textoDesfase(p.desfase_dias)}</dd>
+        </div>
+        <div className="bg-surface px-5 py-3">
+          <dt className="text-xs text-muted" title="Fin proyectado contra la fecha comprometida">Desfase vs. comprometida</dt>
+          <dd className={cn('text-lg font-semibold', tarde && 'text-danger')}>{textoDesfase(x.desfase_dias)}</dd>
         </div>
       </dl>
       <div className="p-5">
@@ -194,6 +201,45 @@ function CambioModal({ idProyecto, veCostos, conjunto, onClose }: { idProyecto: 
         <FormError error={guardar.error} />
       </div>
     </Modal>
+  )
+}
+
+const NOMBRE_CAMPO = { fecha_tentativa: 'Tentativa', fecha_comprometida: 'Comprometida' } as const
+
+/** Cada cambio de la fecha tentativa y la comprometida, con su motivo; en un conjunto, los de sus subproyectos. */
+function HistorialFechasCard({ p }: { p: ProyectoDetalle }) {
+  const q = useHistorialFechas(p.id_proyecto)
+  return (
+    <Card>
+      <CardHeader title="Historial de fechas"
+        subtitle="Cambios del fin tentativo y del comprometido. No limitan las tareas: marcan desde dónde se cuenta el desfase." />
+      {q.isPending ? <div className="p-5"><Skeleton className="h-20" /></div> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        : q.data.length === 0 ? <p className="px-5 pb-5 text-sm text-muted">Aún no cambian las fechas del proyecto.</p> : (
+          <Table>
+            <thead><tr>
+              <Th>Cuándo</Th>{p.es_conjunto && <Th>Subproyecto</Th>}<Th>Fecha</Th><Th>Cambio</Th><Th>Motivo</Th><Th>Quién</Th>
+            </tr></thead>
+            <tbody>
+              {q.data.map((c) => (
+                <tr key={c.id_cambio_fecha}>
+                  <Td className="whitespace-nowrap text-muted">{formatDateTime(c.fecha)}</Td>
+                  {p.es_conjunto && <Td className="max-w-48 truncate">{c.nombre_proyecto}</Td>}
+                  <Td>{NOMBRE_CAMPO[c.campo]}</Td>
+                  <Td className="whitespace-nowrap tabular-nums">
+                    {c.fecha_anterior ? <>{formatDate(c.fecha_anterior)} → </> : <span className="text-muted">Inicial: </span>}
+                    <span className="font-medium">{c.fecha_nueva ? formatDate(c.fecha_nueva) : 'Sin fecha'}</span>
+                  </Td>
+                  <Td className="max-w-72">
+                    <span className="line-clamp-2">{c.motivo ?? <span className="text-muted">—</span>}</span>
+                    {c.id_solicitud_cambio && <span className="block text-xs text-muted">Por un cambio aprobado</span>}
+                  </Td>
+                  <Td className="whitespace-nowrap">{c.actor_nombre}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+    </Card>
   )
 }
 

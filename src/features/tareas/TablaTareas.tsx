@@ -18,7 +18,7 @@ import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/cn'
 import { formatDate, formatHours, num, todayISO } from '@/lib/format'
 import { ApiError } from '@/lib/http'
-import { ESTADOS_TAREA, fechaFinProyecto, type EstadoTarea, type ProyectoDetalle, type Tarea, type TareaUpdate } from '@/types/api'
+import { ESTADOS_TAREA, type EstadoTarea, type ProyectoDetalle, type Tarea, type TareaUpdate } from '@/types/api'
 import { formatDesfase } from '@/features/bloqueos/tiempo'
 import { ContadorHitos } from '@/features/hitos/Hitos'
 import { dependenciasPendientes, nombreRelacionada } from './KanbanBoard'
@@ -151,7 +151,6 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
   const [foco, setFoco] = useState<{ r: number; c: number }>({ r: 0, c: 1 })
   const tablaRef = useRef<HTMLTableElement>(null)
 
-  const pFin = p ? fechaFinProyecto(p) : null
   const esYo = (id: number) => sesion?.id_usuario === id
   // En un proyecto se selecciona para editar en bloque; en Mis tareas, para cambiar estados.
   const seleccionable = (t: Tarea) => (p ? editaTodo(t) : mueve(t))
@@ -305,8 +304,7 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
       toast.error(p?.es_conjunto ? 'Primero asigna personas en algún subproyecto' : 'Primero asigna personas al proyecto en la pestaña Asignaciones')
       return false
     }
-    let dia = todayISO()
-    if (pFin && dia > pFin) dia = pFin
+    const dia = todayISO()
     try {
       const t = await create.mutateAsync({
         titulo, id_etapa: g.idEtapa, id_usuario: idUsuario, horas_asignadas: 0, fecha_inicio: dia, fecha_fin: dia, dependencias: [],
@@ -399,7 +397,7 @@ export function TablaTareas({ tareas, grupos, editaTodo, mueve, onAbrir, etiquet
                     ultima={i === filas.length - 1 && !(g.agregar && proyecto?.gestiona && !proyecto.cerrado)}
                     editaTodo={editaTodo(t)} mueve={mueve(t)} seleccionable={seleccionable(t)} conResponsable={!!p} conReales={conReales} casillasVisibles={seleccion.size > 0}
                     seleccionada={seleccion.has(t.id_tarea)} onSeleccionar={(v) => alternarSeleccion([t.id_tarea], v)}
-                    guardando={!!enVuelo[t.id_tarea]} resaltada={resaltada === t.id_tarea} personas={personas} pFin={pFin}
+                    guardando={!!enVuelo[t.id_tarea]} resaltada={resaltada === t.id_tarea} personas={personas}
                     onAbrir={() => onAbrir(t)} onTitulo={(v) => v.trim() && v.trim() !== t.titulo && guardar(t, { titulo: v.trim() }, { titulo: v.trim() })}
                     onResponsable={(id) => id !== t.id_usuario && guardar(t, { id_usuario: id }, { id_usuario: id, nombre_usuario: usuarios.get(id)?.nombre ?? t.nombre_usuario })}
                     onEstado={(e) => cambiarEstado(t, e)} onFecha={(campo, v) => cambiarFecha(t, campo, v)} onHoras={(campo, v) => cambiarHoras(t, campo, v)} />
@@ -471,7 +469,7 @@ function Interruptor({ activo, onClick, children }: { activo: boolean; onClick: 
 type Celda = (r: number, c: number) => { 'data-r': number; 'data-c': number; tabIndex: number; onFocus: () => void }
 
 function FilaTarea({
-  t, r, color, celda, editaTodo, mueve, seleccionable, ultima, conResponsable, conReales, casillasVisibles, seleccionada, onSeleccionar, guardando, resaltada, personas, pFin,
+  t, r, color, celda, editaTodo, mueve, seleccionable, ultima, conResponsable, conReales, casillasVisibles, seleccionada, onSeleccionar, guardando, resaltada, personas,
   onAbrir, onTitulo, onResponsable, onEstado, onFecha, onHoras,
 }: {
   t: Tarea; r: number; color: string; celda: Celda; editaTodo: boolean; mueve: boolean; seleccionable: boolean
@@ -483,7 +481,6 @@ function FilaTarea({
   casillasVisibles: boolean
   conReales: boolean
   onSeleccionar: (v: boolean) => void; guardando: boolean; resaltada: boolean; personas: { id: number; nombre: string }[]
-  pFin: string | null
   onAbrir: () => void; onTitulo: (v: string) => void; onResponsable: (id: number) => void; onEstado: (e: EstadoTarea) => void
   onFecha: (campo: 'fecha_inicio' | 'fecha_fin', v: string) => void; onHoras: (campo: 'horas_asignadas' | 'horas_reales', v: string) => void
 }) {
@@ -580,7 +577,7 @@ function FilaTarea({
       </td>
       <td className="border-b border-border/60 p-0">
         <CeldaTexto r={r} c={5} celda={celda} editable={editaTodo} tipo="date" valor={t.fecha_fin} etiqueta="Fecha límite"
-          min={t.fecha_inicio} max={pFin ?? undefined} onGuardar={(v) => onFecha('fecha_fin', v)}
+          min={t.fecha_inicio} onGuardar={(v) => onFecha('fecha_fin', v)}
           mostrar={
             <span className="flex items-center gap-1.5 whitespace-nowrap tabular-nums" title={t.fecha_fin_base && t.fecha_fin_base !== t.fecha_fin ? `Plan original: ${formatDate(t.fecha_fin_base)}` : undefined}>
               <span className={cn(vencida && 'font-medium text-danger')}>{fechaCorta(t.fecha_fin)}</span>

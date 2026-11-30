@@ -2,7 +2,7 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { http } from '@/lib/http'
 import type {
-  BusinessCase, BusinessCaseIn, Beneficios, Cambio, CambioIn, CapacidadDepartamento, Cierre, FlujoCaja, Gasto, GastoIn,
+  BusinessCase, BusinessCaseIn, Beneficios, Cambio, CambioFecha, CambioIn, CapacidadDepartamento, Cierre, FlujoCaja, Gasto, GastoIn,
   Leccion, LeccionIn, LineaBase, LineasBase, MaterializarIn, Presupuesto, PresupuestoIn, Pronostico, RegistroHoras,
   ReporteEstatus, ReporteEstatusIn, ResumenHoras, Riesgo, RiesgoIn, SemanaHoras, SemanaHorasIn, Solicitud, SolicitudIn, SolicitudUpdate,
   TipoProyecto, ValorGanado,
@@ -19,6 +19,7 @@ export const keysControl = {
   flujoCaja: (id: number) => ['proyectos', 'flujo-caja', id] as const,
   pronostico: (id: number) => ['proyectos', 'pronostico', id] as const,
   lineasBase: (id: number) => ['proyectos', 'lineas-base', id] as const,
+  historialFechas: (id: number) => ['proyectos', 'historial-fechas', id] as const,
   cambios: (id: number) => ['proyectos', 'cambios', id] as const,
   riesgos: (id: number) => ['proyectos', 'riesgos', id] as const,
   estatus: (id: number) => ['proyectos', 'estatus', id] as const,
@@ -122,6 +123,11 @@ export function usePronosticosTareas(ids: number[]) {
 
 export function useLineasBase(id: number) {
   return useQuery({ queryKey: keysControl.lineasBase(id), queryFn: () => http.get<LineasBase>(`/proyectos/${id}/lineas-base`) })
+}
+
+/** Cambios de la fecha tentativa y la comprometida con su motivo, más reciente primero. */
+export function useHistorialFechas(id: number) {
+  return useQuery({ queryKey: keysControl.historialFechas(id), queryFn: () => http.get<CambioFecha[]>(`/proyectos/${id}/historial-fechas`) })
 }
 
 export function useFijarLineaBase(id: number) {

@@ -398,6 +398,8 @@ export interface ProyectoBase {
   desfase_dias?: number | null
   /** Días ya aceptados con cambios aprobados. */
   desfase_aprobado_dias?: number
+  /** Días hábiles del fin actual contra la fecha comprometida: + tarde, − ventaja. Nulo sin comprometida. */
+  desfase_comprometido_dias?: number | null
   etiquetas: Etiqueta[]
 }
 export interface Proyecto extends ProyectoBase {
@@ -451,7 +453,20 @@ export interface SubproyectoIn {
   id_plantilla?: number | null
 }
 /** `empresas_impactadas` y `etiquetas`, si se envían, reemplazan la lista completa. */
-export type ProyectoUpdate = Partial<Omit<ProyectoCreate, 'es_conjunto' | 'subproyectos'>>
+export type ProyectoUpdate = Partial<Omit<ProyectoCreate, 'es_conjunto' | 'subproyectos'>> & {
+  /** Por qué cambian la tentativa o la comprometida; obligatorio al mover una comprometida que ya tenía valor. */
+  motivo_fechas?: string | null
+}
+/** Una entrada del historial de fechas del proyecto (en un conjunto, también de sus subproyectos). */
+export interface CambioFecha {
+  id_cambio_fecha: number; id_proyecto: number; nombre_proyecto: string
+  campo: 'fecha_tentativa' | 'fecha_comprometida'
+  /** Nula en la fecha inicial. */
+  fecha_anterior: string | null; fecha_nueva: string | null
+  motivo: string | null; actor_nombre: string; fecha: string
+  /** El cambio aprobado que la movió, si fue así. */
+  id_solicitud_cambio: number | null
+}
 export interface Paginado<T> {
   items: T[]
   total: number

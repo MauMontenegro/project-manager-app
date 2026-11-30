@@ -44,7 +44,10 @@ export function desfaseProyecto(p: ProyectoBase): Desfase | null {
     texto: d === 0 ? 'A tiempo' : `${d > 0 ? '+' : '−'}${textoDias(d)}`,
     detalle: (d > 0 ? `${textoDias(d)} de atraso · ` : d < 0 ? `${textoDias(d)} de ventaja · ` : '')
       + `Fin planeado ${formatDate(p.fecha_plan_inicial)} · fin estimado ${formatDate(p.fecha_fin_esperada)}`
-      + (aprobados ? ` · ${textoDias(aprobados)} aceptados con cambios aprobados` : ''),
+      + (aprobados ? ` · ${textoDias(aprobados)} aceptados con cambios aprobados` : '')
+      + (p.desfase_comprometido_dias != null && p.fecha_comprometida
+        ? ` · vs. comprometida ${p.desfase_comprometido_dias === 0 ? 'a tiempo' : `${p.desfase_comprometido_dias > 0 ? '+' : '−'}${textoDias(p.desfase_comprometido_dias)}`}`
+        : ''),
     tono: d > DIAS_DESFASE_ROJO ? 'danger' : d > 0 ? 'warn' : 'ok',
   }
 }
