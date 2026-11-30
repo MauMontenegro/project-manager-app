@@ -21,7 +21,7 @@ import { DEPARTAMENTOS, DEPARTAMENTOS_PROYECTO, ESTADOS_DEMANDA, type Departamen
 
 const EN_EVALUACION: EstadoDemanda[] = ['Solicitado', 'En Análisis']
 /** Lo que quien evalúa ve al entrar: lo que sigue abierto, sin las resueltas. */
-const PENDIENTES: string[] = ['Solicitado', 'En Análisis', 'Borrador']
+const PENDIENTES: string[] = ['Solicitado', 'En Análisis', 'Aprobada', 'Borrador']
 /** Periodos del filtro de la columna Fecha. */
 const PERIODOS = [
   { valor: '7', label: 'Últimos 7 días' }, { valor: '30', label: 'Últimos 30 días' }, { valor: '90', label: 'Últimos 3 meses' },
@@ -33,7 +33,7 @@ const mismos = (a: string[], b: string[]) => a.length === b.length && a.every((x
 const ESPERA_MAXIMA = 10
 
 /** Solicitudes de proyecto: toda persona registra las suyas (como borrador hasta que las envía); Gerentes, Director y Administrador las evalúan contra el
- * portafolio. Al aprobar una (con su análisis completo) se asignan su líder y sus áreas, y nace el proyecto. */
+ * portafolio. Al aprobar una nombran a su encargado, que recibe un aviso y arma el proyecto (también puede hacerlo un evaluador). */
 export default function Solicitudes() {
   const { gestionaEquipo } = usePermisos()
   const { sesion } = useAuth()
@@ -105,6 +105,7 @@ export default function Solicitudes() {
   const esMia = (s: Solicitud) => s.id_usuario_solicitante === sesion?.id_usuario
   const borradorMio = (s: Solicitud) => s.estado_demanda === 'Borrador' && esMia(s)
   const retirable = (s: Solicitud) => s.estado_demanda === 'Solicitado' && esMia(s)
+  const puedeArmar = (s: Solicitud) => s.estado_demanda === 'Aprobada' && (gestionaEquipo || s.id_encargado === sesion?.id_usuario)
   // Quien solicita solo ve las suyas: el estado vacío lo invita a registrar la primera.
   const sinNinguna = !gestionaEquipo && q.isSuccess && q.data.length === 0
   const empresasUsadas = [...new Set((q.data ?? []).map((s) => s.id_empresa))]
@@ -134,8 +135,8 @@ export default function Solicitudes() {
     <>
       <PageHeader title="Solicitudes de proyecto"
         description={gestionaEquipo
-          ? 'Evalúa lo que registra la DTI contra el portafolio. Al aprobar una solicitud asignas su líder y sus áreas, y se crea el proyecto.'
-          : 'Pide aquí un proyecto a la DTI y sigue en qué va cada una de tus solicitudes.'}
+          ? 'Evalúa lo que registra la DTI contra el portafolio. Al aprobar una solicitud nombras a su encargado, que recibe un aviso y arma el proyecto.'
+          : 'Pide aquí un proyecto a la DTI y sigue en qué va cada una de tus solicitudes. Aquí también armas los proyectos que te encarguen.'}
         actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setNueva(true)}>Nueva solicitud</Button>} />
       <Card>
         {!gestionaEquipo && (
@@ -145,7 +146,7 @@ export default function Solicitudes() {
             <li><span className="font-medium text-fg">2. La DTI la evalúa.</span>{' '}
               <span className="text-muted">Gerentes y Dirección la comparan con el portafolio y la capacidad.</span></li>
             <li><span className="font-medium text-fg">3. Te avisamos en la campana.</span>{' '}
-              <span className="text-muted">Si se aprueba nace el proyecto; si no, verás el motivo.</span></li>
+              <span className="text-muted">Si se aprueba, su encargado arma el proyecto; si no, verás el motivo.</span></li>
           </ol>
         )}
         {!sinNinguna && <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
@@ -210,6 +211,9 @@ export default function Solicitudes() {
                           Proyecto: <EstadoBadge value={s.estado_proyecto} /><span className="tabular-nums">{formatNumber(s.avance_proyecto ?? 0, 0)} %</span>
                         </span>
                       )}
+                      {s.estado_demanda === 'Aprobada' && s.id_encargado && (
+                        <span className="mt-1 block truncate text-xs text-muted">Encargado: {usuarios.get(s.id_encargado)?.nombre ?? '—'}</span>
+                      )}
                       {s.estado_demanda === 'Rechazado' && s.notas_analisis && (
                         <span className="mt-1 block truncate text-xs text-muted" title={s.notas_analisis}>{s.notas_analisis}</span>
                       )}
@@ -218,6 +222,9 @@ export default function Solicitudes() {
                       {s.id_proyecto ? <Link to={`/proyectos/${s.id_proyecto}`} className="text-sm text-brand hover:underline">Ver proyecto</Link> : <>
                         {gestionaEquipo && EN_EVALUACION.includes(s.estado_demanda) && (
                           <Button size="sm" aria-haspopup="dialog" onClick={() => setAnalizando(s)}>Revisar</Button>
+                        )}
+                        {puedeArmar(s) && (
+                          <Button size="sm" variant="primary" aria-haspopup="dialog" onClick={() => setAprobando(s)}>Armar proyecto</Button>
                         )}
                         {borradorMio(s) && <>
                           <IconButton label="Editar borrador" aria-haspopup="dialog" onClick={() => setEditando(s)}><Pencil className="size-4" /></IconButton>
@@ -235,7 +242,8 @@ export default function Solicitudes() {
       </Card>
 
       {nueva && <SolicitudModal onClose={() => setNueva(false)} />}
-      {editando && <SolicitudModal solicitud={editando} onClose={() => setEditando(null)} />}
+      {editando && <SolicitudModal solicitud={editando} onClose={() => setEditando(null)}
+        onArmar={(s) => { setEditando(null); setAprobando(s) }} />}
       {analizando && <SolicitudModal analisis solicitud={analizando} onClose={() => setAnalizando(null)}
         onArmar={(s) => { setAnalizando(null); setAprobando(s) }} onRechazar={(s) => { setAnalizando(null); setRechazando(s) }} />}
       {aprobando && <ProyectoFormModal solicitud={aprobando} onClose={() => setAprobando(null)} onSaved={(p) => navigate(`/proyectos/${p.id_proyecto}`)} />}

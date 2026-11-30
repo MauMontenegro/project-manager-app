@@ -221,7 +221,13 @@ export function SolicitudModal({ solicitud, analisis = false, onClose, onGuardad
       description={comoAutor
         ? `${registro ? `${registro}. ` : ''}Guárdala como borrador mientras la preparas. Al enviarla llega a los Gerentes y la Dirección, y ya no podrás editarla.`
         : gestionaEquipo ? `Solicitó ${usuarios.get(solicitud!.id_usuario_solicitante)?.nombre ?? '—'} · ${registro}` : registro}>
-      {solicitud && fase && !gestionaEquipo && !esBorrador && (
+      {solicitud && porArmar && !gestionaEquipo && solicitud.id_encargado === sesion?.id_usuario && (
+        <div className="mb-5 space-y-1 rounded-lg border border-border bg-surface-2/40 px-4 py-3 text-sm">
+          <Badge tone="brand" dot>Por armar</Badge>
+          <p className="text-muted">Te nombraron encargado. Arma el proyecto: plantilla, fechas, Product Owner y, si es conjunto, el líder de cada departamento. Quedas como su líder.</p>
+        </div>
+      )}
+      {solicitud && fase && !gestionaEquipo && !esBorrador && solicitud.id_usuario_solicitante === sesion?.id_usuario && (
         <div className="mb-5 space-y-1 rounded-lg border border-border bg-surface-2/40 px-4 py-3 text-sm">
           <Badge tone={tonoFase[fase]} dot>{fase}</Badge>
           <p className="text-muted">{explicaFase[fase]}</p>

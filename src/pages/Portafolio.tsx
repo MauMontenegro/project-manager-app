@@ -58,9 +58,8 @@ export default function Portafolio() {
                       <Td><Badge tone={tonoEstado[s.estado_demanda]} dot>{etiquetaEstado[s.estado_demanda]}</Badge></Td>
                       <Td className="text-right whitespace-nowrap">
                         {s.id_proyecto ? <Link to={`/proyectos/${s.id_proyecto}`} className="text-sm text-brand hover:underline">Ver proyecto</Link> : <>
-                          {gestionaEquipo && s.estado_demanda === 'En Análisis' && (
-                            <IconButton label={s.faltantes_analisis.length ? `Para crear el proyecto falta: ${s.faltantes_analisis.join(', ')}` : 'Crear proyecto'}
-                              disabled={s.faltantes_analisis.length > 0} onClick={() => setConvirtiendo(s)}><FolderPlus className="size-4" /></IconButton>
+                          {gestionaEquipo && s.estado_demanda === 'Aprobada' && (
+                            <IconButton label="Armar proyecto" onClick={() => setConvirtiendo(s)}><FolderPlus className="size-4" /></IconButton>
                           )}
                           {s.estado_demanda !== 'Retirada' && <IconButton label={s.estado_demanda === 'Rechazado' ? 'Ver o reabrir' : 'Analizar'} onClick={() => setEditando(s)}><Pencil className="size-4" /></IconButton>}
                         </>}

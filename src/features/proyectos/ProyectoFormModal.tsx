@@ -64,11 +64,12 @@ const TIPOS_PO: Array<{ id: TipoProductOwner; label: string }> = [
 const required = 'Este campo es obligatorio'
 const notBlank = (v: string) => v.trim() !== '' || required
 
-/** Aprueba una `solicitud` creando su proyecto o, si recibe `proyecto`, edita sus campos editables. Al crear, el tipo
- * sale de los departamentos elegidos: con uno es un proyecto del departamento; con varios, un proyecto conjunto. */
+/** Arma el proyecto de una `solicitud` aprobada (su encargado queda como líder) o, si recibe `proyecto`, edita sus
+ * campos editables. Al crear, el tipo sale de los departamentos elegidos: con uno es un proyecto del departamento; con
+ * varios, un proyecto conjunto. */
 export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
   proyecto?: ProyectoDetalle
-  /** Al crear: la solicitud que se aprueba (precarga sus datos y la pasa a «En Ejecución»). */
+  /** Al crear: la solicitud aprobada que se arma (precarga sus datos y la pasa a «En Ejecución»). */
   solicitud?: Solicitud
   onClose: () => void
   onSaved?: (p: ProyectoDetalle) => void
@@ -101,8 +102,8 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
       problema_oportunidad: proyecto?.problema_oportunidad ?? solicitud?.descripcion_necesidad ?? '',
       alcance: proyecto?.alcance ?? '',
       fuera_de_alcance: proyecto?.fuera_de_alcance ?? '',
-      // Al aprobar se elige a conciencia: quien evalúa no suele ser quien lidera.
-      lider_id: proyecto ? String(proyecto.lider_id) : '',
+      // Al armar, el líder es el encargado que se nombró al aprobar la solicitud.
+      lider_id: proyecto ? String(proyecto.lider_id) : solicitud?.id_encargado ? String(solicitud.id_encargado) : '',
       fecha_tentativa: proyecto?.fecha_tentativa ?? '',
       fecha_comprometida: proyecto?.fecha_comprometida ?? '',
       horas_presupuestadas: proyecto?.horas_presupuestadas != null ? String(num(proyecto.horas_presupuestadas)) : '',
@@ -137,6 +138,9 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
   const conjunto = editing ? proyecto!.es_conjunto : deptos.length > 1
   // El líder lo nombra el Gerente del departamento, el Director o el Administrador; el propio líder no lo cambia.
   const fijaLider = editing && !permisos.asignaLider(proyecto!)
+  // Al armar no se elige: es el encargado de la solicitud.
+  const encargado = !editing ? solicitud?.id_encargado ?? null : null
+  const hintEncargado = 'Es el encargado que se nombró al aprobar la solicitud.'
 
   // En un conjunto, cada subproyecto lo lidera por defecto el Gerente de su departamento.
   const gerenteDe = (d: DepartamentoProyecto) => lideres.find((u) => u.rol === 'Gerente' && u.departamento === d)
@@ -185,7 +189,7 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
       problema_oportunidad: v.problema_oportunidad.trim(),
       alcance: v.alcance.trim(),
       fuera_de_alcance: v.fuera_de_alcance.trim(),
-      lider_id: fijaLider ? proyecto!.lider_id : Number(v.lider_id),
+      lider_id: fijaLider ? proyecto!.lider_id : encargado ?? Number(v.lider_id),
       fecha_tentativa: emptyToNull(v.fecha_tentativa),
       fecha_comprometida: emptyToNull(v.fecha_comprometida),
       // null = cálculo automático (el backend lo calcula con el calendario laboral).
@@ -239,18 +243,18 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
 
   const descripcion = editing
     ? proyecto!.es_conjunto ? 'Las fechas, el presupuesto, el avance y el semáforo se consolidan de los subproyectos.' : 'La etapa, el estatus y el avance se cambian con “Actualizar ciclo”.'
-    : 'Asigna el líder y las áreas involucradas. El proyecto se crea sin iniciar.'
+    : 'Elige plantilla, fechas, Product Owner y, si es conjunto, el líder de cada departamento. El proyecto se crea sin iniciar.'
 
   return (
     <Modal
       open onClose={onClose} size="lg"
-      title={editing ? (proyecto!.es_conjunto ? 'Editar proyecto conjunto' : 'Editar proyecto') : conjunto ? 'Aprobar solicitud: proyecto conjunto' : 'Aprobar solicitud'}
+      title={editing ? (proyecto!.es_conjunto ? 'Editar proyecto conjunto' : 'Editar proyecto') : conjunto ? 'Armar proyecto conjunto' : 'Armar proyecto'}
       description={descripcion}
       footer={
         <>
           <Button onClick={onClose} disabled={mutation.isPending}>Cancelar</Button>
           <Button variant="primary" type="submit" form={formId} loading={mutation.isPending}>
-            {editing ? 'Guardar cambios' : conjunto ? `Aprobar y crear conjunto (${deptos.length})` : 'Aprobar y crear proyecto'}
+            {editing ? 'Guardar cambios' : conjunto ? `Crear conjunto (${deptos.length})` : 'Crear proyecto'}
           </Button>
         </>
       }
@@ -283,8 +287,9 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
           {conjunto && !editing ? (
             <div className="space-y-3 rounded-lg border border-border bg-surface-2/40 p-4">
               <div className="grid gap-3 sm:grid-cols-2">
-                <SelectField label="Coordinador del conjunto" required error={errors.lider_id?.message}
-                  hint="Da seguimiento al proyecto completo, avanza su etapa y puede editarlo." {...register('lider_id', { required })}>
+                <SelectField key={`coordinador-${personas.isSuccess}`} label="Coordinador del conjunto" required error={errors.lider_id?.message}
+                  hint={encargado ? hintEncargado : 'Da seguimiento al proyecto completo, avanza su etapa y puede editarlo.'}
+                  disabled={!!encargado} {...register('lider_id', { required: !encargado && required })}>
                   <option value="">Selecciona…</option>
                   <OpcionesLider usuarios={lideres} />
                 </SelectField>
@@ -308,9 +313,9 @@ export function ProyectoFormModal({ proyecto, solicitud, onClose, onSaved }: {
             {!editing && deptos.length === 1 && <SelectorPlantilla form={form} departamento={deptos[0]} etiqueta="Flujo del Proyecto" />}
             <SelectField key={`lider-${personas.isSuccess}`} label={conjunto ? 'Coordinador del conjunto' : 'Líder'} required
               error={errors.lider_id?.message}
-              hint={fijaLider ? 'Lo asigna el Gerente del departamento, el Director o el Administrador.'
+              hint={fijaLider ? 'Lo asigna el Gerente del departamento, el Director o el Administrador.' : encargado ? hintEncargado
                 : conjunto ? 'Cada subproyecto tiene su propio líder.' : personas.data && lideres.length === 0 ? 'No hay personas activas en el Equipo.' : undefined}
-              disabled={fijaLider} {...register('lider_id', { required })}>
+              disabled={fijaLider || !!encargado} {...register('lider_id', { required: !encargado && required })}>
               <option value="">Selecciona un líder…</option>
               <OpcionesLider usuarios={lideres} primero={editing ? proyecto!.departamento ?? undefined : deptos[0]} />
             </SelectField>
