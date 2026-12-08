@@ -22,7 +22,12 @@ RUN if grep -Eq '^VITE_AUTH_ENABLED=true' .env; then \
     fi
 RUN pnpm build
 
-FROM nginxinc/nginx-unprivileged:stable-alpine
+# mainline: la rama stable de esta imagen tarda en recibir las correcciones de seguridad de nginx.
+FROM nginxinc/nginx-unprivileged:mainline-alpine
+# Parches de seguridad de Alpine publicados después de la imagen base; luego vuelve al usuario sin privilegios.
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
